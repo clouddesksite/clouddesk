@@ -76,7 +76,7 @@ async function sweep() {
     if (st.last) st.used += Math.min(5, (now - st.last) / 1000);           // at most 5 s per tick (server pauses)
     st.last = now;
     st.plan = await sub.planOf(st.ownerId);
-    const minutes = sub.meetingLimitMinutes(st.plan);
+    const minutes = await sub.meetingLimitMinutesOf(st.ownerId);   // admins: no time limit
     st.limit = minutes ? minutes * 60 : null;
     if (st.limit) {
       const left = st.limit - st.used;
@@ -99,7 +99,7 @@ async function status(code) {
   const doc = await Room.findOne({ code }).lean();
   if (!doc) return null;
   const plan = await sub.planOf(doc.ownerId ? String(doc.ownerId) : "");
-  const minutes = sub.meetingLimitMinutes(plan);
+  const minutes = await sub.meetingLimitMinutesOf(doc.ownerId ? String(doc.ownerId) : "");
   const o = doc.options || {};
   return { plan, limitSeconds: minutes ? minutes * 60 : null, usedSeconds: Math.round(Number(o.planSeconds) || 0), ended: !!o.endedByPlan };
 }

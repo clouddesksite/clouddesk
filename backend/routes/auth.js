@@ -120,7 +120,8 @@ const loginToken = (user, remember, req, method) => {
     if (req) audit.log({ action: method === "signup" ? "user.signup" : "user.login", req, actor: { type: "user", id: String(user._id), name: user.name || user.email }, details: { method: method || "password", email: user.email } });
     return userSessions.issue(user, { remember: !!remember, req, method: method || "password" });
 };
-const userView = user => ({ id: user._id, name: user.name, email: user.email });
+// isAdmin: decided by the server from the account's verified email (lib/config.js), only used to show the Admin links
+const userView = user => ({ id: user._id, name: user.name, email: user.email, isAdmin: require("../lib/config").isAdmin(user) });
 const mailNotReady = res => res.status(503).json({ message: "Email is not set up on this CloudDesk server yet, so verification codes cannot be sent. Please contact the site owner.", code: "MAIL_NOT_CONFIGURED" });
 
 

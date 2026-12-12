@@ -591,6 +591,30 @@ function storeSafeId() {
       el.hidden = false;
     });
 
+    // Admin links (navbar "Admin" + footer "Admin authorities"): added to the page ONLY when the SERVER says this
+    // login belongs to one of the two admin accounts. Nobody else gets them in the page at all; the admin page and
+    // every admin API are checked on the server as well.
+    if (authStore.get("clouddesk-token")) {
+      fetch(`${API_URL}/api/auth/me`, { headers: { Authorization: "Bearer " + authStore.get("clouddesk-token") }, cache: "no-store" })
+        .then(r => (r.ok ? r.json() : null))
+        .then(b => {
+          if (!b || !b.user || b.user.isAdmin !== true) return;
+          const nav = $("#topLinks");
+          if (nav && !nav.querySelector("[data-admin-link]")) {
+            const a = document.createElement("a");
+            a.href = "admin"; a.textContent = "Admin"; a.dataset.adminLink = "";
+            nav.appendChild(a);
+          }
+          const foot = $(".site-footer .brand")?.parentElement;
+          if (foot && !foot.querySelector(".footer-admin")) {
+            const a = document.createElement("a");
+            a.className = "footer-admin"; a.href = "admin"; a.textContent = "Admin authorities";
+            foot.appendChild(a);
+          }
+        })
+        .catch(() => {});
+    }
+
     const initials = state.user
       .split(" ")
       .map(word => word[0])

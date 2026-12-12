@@ -72,7 +72,8 @@ function accountView(u, payments) {
   const plan = sub.planOfDoc(u);
   return {
     plan, status: sub.statusOfDoc(u), premiumSince: u.premiumSince || null, premiumUntil: u.premiumUntil || null,
-    limits: sub.limitsOf(plan),
+    limits: sub.isAdmin(u) ? { ...sub.limitsOf(plan), meetingMinutes: null } : sub.limitsOf(plan),
+    admin: sub.isAdmin(u),
     meetings: { limit: plan === "premium" ? null : sub.BASIC_MEETING_ACCESS, used: Array.isArray(u.meetingAccessCodes) ? u.meetingAccessCodes.length : 0 },
     pendingPayment: payments.some(p => p.status === "pending" && p.method !== "safepay"),
     payments: payments.map(publicPayment)

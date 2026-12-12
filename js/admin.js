@@ -269,16 +269,14 @@
     const first = $(`#adminAuth [data-pane="${name}"] input`);
     if (first) setTimeout(() => first.focus(), 0);
   }
+  // Admin access = the CloudDesk login of one of the two admin accounts (checked by the server on every call).
+  // Not logged in -> login page; any other account -> home page. Nothing of the admin panel is shown before that.
+  const userLoginToken = () => { try { return sessionStorage.getItem("clouddesk-token") || localStorage.getItem("clouddesk-token") || ""; } catch { return ""; } };
+  function leaveAdmin(to) { setAdminToken(""); app.hidden = true; $("#adminAuth").hidden = true; location.replace(to); }
+  // "Sign out" leaves the admin page (the CloudDesk login stays); an ended / refused login goes to the login page
   function signedOut(text) {
     clearInterval(state.timer); state.timer = null; clearTimeout(expiryTimer);
-    if (state.selected) closePanel();
-    closeModals();
-    setAdminToken(""); state.admin = null; state.users = []; state.sig = ""; state.detailSig = ""; render();
-    app.hidden = true; $("#adminMenu").hidden = true;
-    $("#adminAuth").hidden = false;
-    $("#loginPass").value = "";
-    view("login");
-    msg("loginMsg", text || "");
+    leaveAdmin(text ? "login.html" : "index.html");
   }
   function signedIn(b) {
     if (b.token) setAdminToken(b.token);
@@ -380,7 +378,6 @@
     closeMenu();
     try { await api("/api/admin/logout", "POST", {}); } catch {}
     signedOut("");
-    msg("loginMsg", "You are signed out.", true);
   });
 
   /* ---------- modals ---------- */
@@ -433,15 +430,13 @@
   });
 
   /* ---------- start ---------- */
-  view("loading");
-  $("#adminAuth").hidden = false;
-  api("/api/admin/status").then(async st => {
-    state.status = st;
-    if (!st.adminExists) return view(st.canSetup ? "setup" : "nosetup");
-    if (adminToken()) {
-      try { const b = await api("/api/admin/me"); return signedIn({ admin: b.admin }); }
-      catch { setAdminToken(""); }
-    }
-    view("login");
-  }).catch(() => { view("login"); msg("loginMsg", "Could not reach the CloudDesk server."); });
+  $("#adminAccountBtn").hidden = true;          // name / email / password are changed in the normal CloudDesk account
+  const userToken = userLoginToken();
+  if (!userToken) leaveAdmin("login.html");
+  else {
+    setAdminToken(userToken);
+    api("/api/admin/me")
+      .then(b => signedIn({ admin: b.admin }))
+      .catch(e => leaveAdmin(e.status === 401 ? "login.html" : "index.html"));
+  }
 })();

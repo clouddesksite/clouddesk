@@ -192,6 +192,9 @@ router.get("/me", (req, res) => res.json({ ok: true, admin: adminAuth.publicAdmi
 // Change name / username / email / password. Needs the current password; a new password or username ends every
 // other admin session (this one gets a fresh session).
 router.post("/account", async (req, res) => {
+  // Admin access now comes only from the two allowlisted user accounts (lib/config.js); their name / email /
+  // password are changed in the normal CloudDesk account, not here.
+  if (req.admin && !req.admin.passwordHash) return res.status(403).json({ message: "Admin access uses your CloudDesk account. Change your details there.", code: "ADMIN_ACCOUNT_IS_USER" });
   const ip = clientIp(req);
   const keys = ["ip:" + ip, "account"];
   try {

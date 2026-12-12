@@ -13,7 +13,7 @@
  * Payment settings (Setting "payments"): receiving Easypaisa number, USD price, and EITHER an exact PKR price OR a
  * USD->PKR rate set by the owner. No exchange rate is built in: without one, checkout says the price is not set yet.
  */
-require("./config");
+const { isAdmin } = require("./config");   // the two admin accounts: no plan limits at all
 const User = require("../models/user");
 const Setting = require("../models/setting");
 
@@ -24,6 +24,7 @@ const DEFAULT_USD = 1;
 
 /* ---------------- plan of an account ---------------- */
 function planOfDoc(u, now = Date.now()) {
+  if (isAdmin(u)) return "premium";                    // admins: no subscription needed, never limited
   const until = u && u.premiumUntil ? new Date(u.premiumUntil).getTime() : 0;
   const premium = !!u && u.subscriptionStatus === "active" && until > now;
   return premium ? "premium" : "basic";
@@ -42,17 +43,23 @@ function limitsOf(plan) {
 }
 
 // short cache so the 1-second meeting sweep does not read the database every second; changed at once on approval
-const cache = new Map();          // userId -> { plan, at }
+const cache = new Map();          // userId -> { plan, admin, at }
 const CACHE_MS = 30000;
 async function planOf(userId) {
   const id = String(userId || "");
   if (!id) return "basic";
   const c = cache.get(id);
   if (c && Date.now() - c.at < CACHE_MS) return c.plan;
-  let plan = "basic";
-  try { plan = planOfDoc(await User.findOne({ _id: id }).lean()); } catch { plan = c ? c.plan : "basic"; }
-  cache.set(id, { plan, at: Date.now() });
+  let plan = "basic", admin = false;
+  try { const u = await User.findOne({ _id: id }).lean(); plan = planOfDoc(u); admin = isAdmin(u); } catch { plan = c ? c.plan : "basic"; admin = c ? c.admin : false; }
+  cache.set(id, { plan, admin, at: Date.now() });
   return plan;
+}
+// meeting time limit (minutes, or null = none) for meetings created by this account: admins have none
+async function meetingLimitMinutesOf(userId) {
+  const plan = await planOf(userId);
+  const c = cache.get(String(userId || ""));
+  return c && c.admin ? null : meetingLimitMinutes(plan);
 }
 const forget = userId => cache.delete(String(userId || ""));
 
@@ -168,7 +175,7 @@ async function meetingAccessOf(userId) {
 }
 
 module.exports = {
-  cardCheckout, BASIC_MEETING_ACCESS, meetingAccessCheck, meetingAccessRecord, meetingAccessOf,
+  cardCheckout, BASIC_MEETING_ACCESS, meetingLimitMinutesOf, isAdmin, meetingAccessCheck, meetingAccessRecord, meetingAccessOf,
   BASIC_MEETING_MINUTES, PREMIUM_MEETING_MINUTES, NUMBER_RE,
   planOfDoc, statusOfDoc, planOf, forget, limitsOf, meetingLimitMinutes, addOneMonth,
   getSettings, saveSettings, cleanSettings, pricePkr, expireSweep

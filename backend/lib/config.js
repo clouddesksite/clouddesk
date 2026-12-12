@@ -66,4 +66,13 @@ if (!global.__clouddeskConfigLoaded) {
   }
 }
 
-module.exports = {};
+/*
+ * Admin access: ONLY these two accounts (the verified email of the logged-in user account) are admins.
+ * This is the one and only place the admin emails are kept; everything else uses isAdmin() / isAdminEmail().
+ * Admins have no plan limits (no subscription needed, no meeting cap, no meeting time limit).
+ */
+const ADMIN_EMAILS = Object.freeze(["haramatif330@gmail.com", "hamayilfiza@gmail.com"]);
+const isAdminEmail = email => ADMIN_EMAILS.includes(String(email || "").trim().toLowerCase());
+const isAdmin = user => !!user && !user.suspended && isAdminEmail(user.email);
+
+module.exports = { ADMIN_EMAILS, isAdminEmail, isAdmin };
