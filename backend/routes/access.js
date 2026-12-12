@@ -31,7 +31,7 @@ const num = (name, def) => {
 const REQUEST_TTL_MS = num("ACCESS_REQUEST_SECONDS", 120) * 1000;    // an unanswered request expires
 const SESSION_MAX_MS = num("ACCESS_MAX_MINUTES", 60) * 60 * 1000;    // an approved session ends by itself
 const ACTIVATE_MS = num("ACCESS_START_SECONDS", 60) * 1000;          // approved -> the owner's Chrome must start in time
-const EXTENSION_SILENCE_MS = num("ACCESS_EXTENSION_SILENCE_SECONDS", 20) * 1000;   // active session without a check -> disconnected
+const EXTENSION_SILENCE_MS = num("ACCESS_EXTENSION_SILENCE_SECONDS", 45) * 1000;   // active session without a check -> disconnected (45 s: short network drops are survived)
 const REQUEST_GAP_MS = num("ACCESS_REQUEST_GAP_SECONDS", 3) * 1000;       // rate limit per account
 const REQUEST_WINDOW_MS = 10 * 60 * 1000;
 const REQUEST_MAX_PER_WINDOW = num("ACCESS_REQUESTS_PER_10_MIN", 8);

@@ -262,7 +262,9 @@ router.post("/safepay/webhook", async (req, res) => {
     const eventId = crypto.createHash("sha256").update(String(signature).toLowerCase()).digest("hex");
     const result = await withUserLock(p.userId, async () => {
       const cur = await Payment.findOne({ _id: p._id }).lean();
-      if ((cur.webhookEvents || []).includes(eventId) || cur.status === "approved") return { status: 200, body: { ok: true, duplicate: true } };
+      const kind = safepay.outcome(ev.state);
+      // an approved payment only changes again through a signed refund / chargeback from Safepay
+      if ((cur.webhookEvents || []).includes(eventId) || cur.status === "refunded" || (cur.status === "approved" && kind !== "refunded")) return { status: 200, body: { ok: true, duplicate: true } };
       const seen = [...(cur.webhookEvents || []), eventId].slice(-20);
       const note = (code, extra = {}) => audit.log({ action: "payment.webhook_refused", req, actor: SAFEPAY_ACTOR, target: { type: "payment", id: String(cur._id) }, details: { code, tracker: ev.tracker, state: ev.state, ...extra }, category: "system" });
       if (ev.orderId && ev.orderId !== cur.orderId) {
@@ -270,7 +272,25 @@ router.post("/safepay/webhook", async (req, res) => {
         await Payment.updateOne({ _id: cur._id }, { $set: { webhookEvents: seen, gatewayState: ev.state } });
         return { status: 409, body: { message: "Order does not match this payment", code: "ORDER_MISMATCH" } };
       }
-      const kind = safepay.outcome(ev.state);
+      if (kind === "refunded") {
+        // the money went back to the customer: the Premium month this payment bought is taken off again
+        const was = { status: cur.status, start: cur.subscriptionStart, end: cur.subscriptionEnd };
+        const decided = await Payment.updateOne({ _id: cur._id, status: was.status }, { $set: { webhookEvents: seen, gatewayState: ev.state, status: "refunded", refundedAt: new Date() } });
+        if (!decided || decided.modifiedCount !== 1) return { status: 200, body: { ok: true, duplicate: true } };
+        let premiumUntil = null;
+        if (was.status === "approved" && was.start && was.end) {
+          const u = await User.findOne({ _id: cur.userId }).lean();
+          if (u && u.premiumUntil) {
+            const now = Date.now();
+            const until = new Date(u.premiumUntil).getTime() - (new Date(was.end).getTime() - new Date(was.start).getTime());
+            premiumUntil = new Date(Math.max(now, until));
+            await User.updateOne({ _id: u._id }, { $set: until > now ? { premiumUntil } : { premiumUntil, subscriptionStatus: "cancelled" } });
+            sub.forget(u._id);
+          }
+        }
+        audit.log({ action: "payment.card_refunded", req, actor: SAFEPAY_ACTOR, target: { type: "payment", id: String(cur._id) }, details: { tracker: ev.tracker, state: ev.state, wasStatus: was.status, premiumUntil }, category: "system" });
+        return { status: 200, body: { ok: true, status: "refunded" } };
+      }
       if (kind === "paid") {
         const amountOk = Number.isFinite(ev.amount) && ev.amount === cur.expectedPkr;
         const currencyOk = !ev.currency || ev.currency === (cur.currency || "PKR");

@@ -6,7 +6,8 @@
   "scripts": {
     "start": "node server.js",
     "test": "echo \"Run the tests from the tests folder (see README.md section 7)\"",
-    "reset-admin": "node scripts/reset-admin.js"
+    "reset-admin": "node scripts/reset-admin.js",
+    "admin-account": "node scripts/admin-account.js"
   },
   "keywords": [],
   "author": "",

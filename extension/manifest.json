@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "CloudDesk Browser Control",
-  "version": "1.9.1",
+  "version": "1.9.2",
   "description": "CloudDesk Chrome Access: after you approve a request in a CloudDesk meeting, the other participant can see and control the tabs of your meeting window. Optional: the participant can load those pages through their own internet connection (their IP).",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAxJgw+rSBLZVyEFS8oRCZtE6tJgW+WVlEG+/pBbODAwufaorIHC0fiAs9n+QZrBNiS4xciSuEXvfk1f5RqP8X84kcYjfTfJsGzF2Ab+vAQkS7FYEhLcFta2C6QK9Nrmol+YqdTdpbUE1RgCX0ckbqljUBS3URxLgKim2AVaFN+ER88jK+UvOAPnGvhk+CW30L1MTaHOKjfZcOkSnT5IZckq9iQ42tPMan6oEo0Qvn3CIHpCFstODfhogec6XB/ylCdAY7fEJqg7TQn7nO5ur0bulYQF5q77j3f6DG8/snW/8e9oHV5jRHNcfJ22H+O1ltkT/q1DnQH6p+375JezfWsQIDAQAB",
   "permissions": [

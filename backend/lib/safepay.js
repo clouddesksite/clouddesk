@@ -95,6 +95,7 @@ function parseEvent(data) {
 const PAID = new Set(["PAID", "CAPTURED", "COMPLETED", "SUCCEEDED"]);
 const FAILED = new Set(["FAILED", "DECLINED", "ERROR"]);
 const CANCELLED = new Set(["CANCELLED", "CANCELED", "VOIDED"]);
-const outcome = state => (PAID.has(state) ? "paid" : FAILED.has(state) ? "failed" : CANCELLED.has(state) ? "cancelled" : "other");
+const REFUNDED = new Set(["REFUNDED", "PARTIALLY_REFUNDED", "REFUND", "CHARGEBACK", "REVERSED"]);
+const outcome = state => (PAID.has(state) ? "paid" : FAILED.has(state) ? "failed" : CANCELLED.has(state) ? "cancelled" : REFUNDED.has(state) ? "refunded" : "other");
 
 module.exports = { config, missing, configured, createSession, verifyWebhook, parseEvent, outcome };

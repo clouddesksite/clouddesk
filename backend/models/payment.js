@@ -35,7 +35,7 @@ const paymentSchema = new mongoose.Schema({
     size: { type: Number, default: 0 },
     data: { type: Buffer, default: null }
   },
-  status: { type: String, default: "pending", index: true },        // pending | approved | rejected
+  status: { type: String, default: "pending", index: true },        // pending | approved | rejected (cards also: failed | cancelled | refunded)
   submittedAt: { type: Date, default: Date.now },
   decidedAt: { type: Date, default: null },
   decidedById: { type: String, default: "" },            // administrator who approved / rejected
@@ -43,7 +43,8 @@ const paymentSchema = new mongoose.Schema({
   adminNote: { type: String, default: "" },              // internal verification note (admins only)
   resolvedMismatch: { type: Boolean, default: false },   // an administrator accepted a different amount on purpose
   subscriptionStart: { type: Date, default: null },
-  subscriptionEnd: { type: Date, default: null }
+  subscriptionEnd: { type: Date, default: null },
+  refundedAt: { type: Date, default: null }              // a signed Safepay refund / chargeback event
 }, { versionKey: false });
 
 module.exports = mongoose.models.Payment || mongoose.model("Payment", paymentSchema);

@@ -122,7 +122,41 @@ app.get("/downloads/clouddesk-browser-control.zip", (req, res) => {
 // /%62ackend/... can never reach server code, secrets or keys. Everything else falls through to the API or a 404.
 const PUBLIC_FILE = /^\/(?:$|[A-Za-z0-9_-]+\.html$|sw\.js$|manifest\.webmanifest$|css\/[A-Za-z0-9_.-]+$|js\/[A-Za-z0-9_.-]+$|img\/[A-Za-z0-9_-]+\.(?:png|svg|jpg|webp)$|extension\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)+$)/;
 const serveWebsite = express.static(path.join(__dirname, ".."), { etag: true, dotfiles: "deny", setHeaders: res => res.setHeader("Cache-Control", "no-cache, must-revalidate") });   // always fetch the current page scripts
-app.use((req, res, next) => (PUBLIC_FILE.test(req.path) ? serveWebsite(req, res, next) : next()));
+// Text files (pages, scripts, styles) are sent gzip-compressed when the browser accepts it: app.js and styles.css shrink
+// to about a quarter, which matters most on slow or lossy connections. Built-in zlib (no extra package); each file is
+// compressed once and kept in memory until it changes. Same caching rules as before (no-cache + ETag revalidation).
+const zlib = require("zlib");
+const GZIP_TYPES = { ".html": "text/html; charset=UTF-8", ".js": "application/javascript; charset=UTF-8", ".css": "text/css; charset=UTF-8", ".svg": "image/svg+xml", ".webmanifest": "application/manifest+json; charset=UTF-8" };
+const gzipCache = new Map();               // file -> { mtimeMs, size, etag, gz }
+const WEB_ROOT = path.join(__dirname, "..");
+function serveGzip(req, res, next) {
+    if ((req.method !== "GET" && req.method !== "HEAD") || !/\bgzip\b/i.test(String(req.headers["accept-encoding"] || ""))) return next();
+    const rel = req.path === "/" ? "/index.html" : req.path;
+    const type = GZIP_TYPES[path.extname(rel).toLowerCase()];
+    if (!type) return next();
+    const file = path.join(WEB_ROOT, rel);
+    if (!file.startsWith(WEB_ROOT + path.sep)) return next();
+    let st;
+    try { st = fs.statSync(file); } catch { return next(); }
+    if (!st.isFile() || st.size < 1024) return next();
+    let c = gzipCache.get(file);
+    if (!c || c.mtimeMs !== st.mtimeMs || c.size !== st.size) {
+        try { c = { mtimeMs: st.mtimeMs, size: st.size, etag: `W/"${st.size.toString(16)}-${Math.floor(st.mtimeMs).toString(16)}-gz"`, gz: zlib.gzipSync(fs.readFileSync(file), { level: 9 }) }; }
+        catch { return next(); }
+        gzipCache.set(file, c);
+    }
+    res.setHeader("Vary", "Accept-Encoding");
+    res.setHeader("Cache-Control", "no-cache, must-revalidate");
+    res.setHeader("ETag", c.etag);
+    res.setHeader("Last-Modified", st.mtime.toUTCString());
+    if (String(req.headers["if-none-match"] || "").split(/\s*,\s*/).includes(c.etag)) return res.status(304).end();
+    res.setHeader("Content-Type", type);
+    res.setHeader("Content-Encoding", "gzip");
+    res.setHeader("Content-Length", String(c.gz.length));
+    if (req.method === "HEAD") return res.end();
+    res.end(c.gz);
+}
+app.use((req, res, next) => (PUBLIC_FILE.test(req.path) ? serveGzip(req, res, () => serveWebsite(req, res, next)) : next()));
 
 // Desktop app installers, once built with BUILD-INSTALLER (desktop/dist). The page desktop-app.html links here.
 const DESKTOP_DIST = path.join(__dirname, "..", "desktop", "dist");
@@ -173,12 +207,20 @@ app.use("/api", (req, res, next) => {
 
 async function connectDb() {
     const uri = process.env.MONGO_URI || "mongodb://127.0.0.1:27017/clouddesk";
-    try {
-        await mongoose.connect(uri, { serverSelectionTimeoutMS: 4000 });
-        console.log("MongoDB Connected:", uri.replace(/\/\/([^:@/]+):[^@]*@/, "//$1:****@"));
-        return;
-    } catch (err) {
-        console.log("Could not reach MongoDB at the configured address:", err.message);
+    // A MONGO_URI set in backend/.env is the real database: after a reboot MongoDB can start a little after this server,
+    // so it is tried for up to a minute before the built-in database is used. (Switching to the built-in database too
+    // early put accounts - the admin account too - into a second, different database.)
+    const deadline = Date.now() + (process.env.MONGO_URI ? 60000 : 0);
+    for (;;) {
+        try {
+            await mongoose.connect(uri, { serverSelectionTimeoutMS: 4000 });
+            console.log("MongoDB Connected:", uri.replace(/\/\/([^:@/]+):[^@]*@/, "//$1:****@"));
+            return;
+        } catch (err) {
+            console.log("Could not reach MongoDB at the configured address:", err.message);
+        }
+        if (Date.now() >= deadline) break;
+        await new Promise(r => setTimeout(r, 3000));
     }
 
     // No MongoDB installed/running -> start a built-in one (data is kept in backend/data/db)
@@ -285,7 +327,10 @@ app.get("/admin", (req, res) => {
 
 const signalRooms = new Map();           // code -> { messages, owners: Map<pid,userId>, members: Set<pid>, seen: Map<pid,ts>, left: Set<pid>, touched }
 let signalSequence = 0;
-const ACTIVE_MS = 20000;                 // a participant who polled in the last 20 s is "in the meeting"
+// a participant who polled in the last 45 s is "in the meeting". (20 s was too short: on a slow / lossy connection a few
+// stalled polls made a person who was still in the meeting count as gone, which also ended their Chrome / Desktop
+// Access with "... left the meeting or lost the connection". Leaving on purpose still ends at once via peer-left.)
+const ACTIVE_MS = 45000;
 const MAX_PARTICIPANTS = 2;
 // The 1.x browser-access signals were replaced by /api/access (server-enforced). They are refused, never relayed.
 const RETIRED_TYPES = new Set(["access-request", "access-response", "remote-browser-close", "access-state"]);

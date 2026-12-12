@@ -38,7 +38,9 @@ const VERSION = chrome.runtime.getManifest().version;
 const DEBUGGER_VERSION = "1.3";
 const BEAT_TIMEOUT_MS = 20000;                // the owner's meeting page must heartbeat within this window
 const CHECK_EVERY_MS = 3000;                  // server confirmation interval
-const CHECK_MAX_FAILURES = 3;                 // network failures in a row before the session stops (fail closed)
+const CHECK_MAX_FAILURES = 8;                 // network failures in a row before the session stops (fail closed); 8 x 3 s rides out a short network drop
+const INPUT_CONFIRMED_MS = CHECK_EVERY_MS * 4;   // remote input only while the server confirmed the session in the last 12 s (paused, not ended, while unconfirmed)
+const CHECK_TIMEOUT_MS = 8000;                // a check with no answer by then counts as one network failure
 const MAX_EVENTS_PER_BATCH = 60;
 const MAX_EVENTS_PER_SECOND = 400;
 const LOAD_WAIT_MS = 10000;
@@ -156,13 +158,19 @@ const nonce = () => Array.from(crypto.getRandomValues(new Uint8Array(18)), b => 
 // Calls the CloudDesk server the owner's meeting page belongs to. Returns the verified, signed answer.
 async function serverCall(s, path, body) {
   const n = nonce();
-  const res = await fetch(s.server + "/api/access/ext/" + path, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "X-Tunnel-Skip-AntiPhishing-Page": "true" },
-    body: JSON.stringify({ sid: s.sid, token: s.token, nonce: n, ...body }),
-    cache: "no-store",
-    credentials: "omit"
-  });
+  let res;
+  try {
+    res = await fetch(s.server + "/api/access/ext/" + path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Tunnel-Skip-AntiPhishing-Page": "true" },
+      body: JSON.stringify({ sid: s.sid, token: s.token, nonce: n, ...body }),
+      cache: "no-store",
+      credentials: "omit",
+      signal: AbortSignal.timeout(CHECK_TIMEOUT_MS)
+    });
+  } catch (err) {
+    throw Object.assign(new Error("The CloudDesk server did not answer (" + (err && err.name === "TimeoutError" ? "timeout" : "network") + ")."), { network: true });
+  }
   const j = await res.json().catch(() => null);
   if (!j || !j.answer) throw Object.assign(new Error("The CloudDesk server did not answer (" + res.status + ")."), { network: true });
   const a = await verifySigned(j.answer, "check");
@@ -684,7 +692,7 @@ async function releaseAll(s) {
 function enqueue(s, fn) { const run = s.queue.then(fn); s.queue = run.catch(() => {}); return run; }
 // Remote input is accepted only while the session is confirmed, live on a tab, and not paused by the owner.
 function inputAllowed(s) {
-  return session === s && s.state === "live" && !!s.tabId && !s.paused && Date.now() - s.lastValid < CHECK_EVERY_MS * (CHECK_MAX_FAILURES + 1);
+  return session === s && s.state === "live" && !!s.tabId && !s.paused && Date.now() - s.lastValid < INPUT_CONFIRMED_MS;
 }
 function rateOk(s, n) {
   const sec = Math.floor(Date.now() / 1000);

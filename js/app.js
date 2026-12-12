@@ -1554,6 +1554,8 @@ function storeSafeId() {
     return token ? { ...extra, "Authorization": `Bearer ${token}` } : extra;
   };
   let signalAuthWarned = false;
+  // A request that gets no answer (lost on a weak connection) is given up after a while, so the next one can go out.
+  const signalTimeout = ms => (typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function" ? { signal: AbortSignal.timeout(ms) } : {});
 
   // Resolves to { ok, status, message } so callers that need the server's answer (access requests) can check it;
   // existing callers simply ignore the result.
@@ -1565,7 +1567,8 @@ function storeSafeId() {
         const response = await fetch(`${API_URL}/api/signal/${encodeURIComponent(roomCode)}`, {
           method: "POST",
           headers: signalHeaders({ "Content-Type": "application/json" }),
-          body: JSON.stringify({ type, data, sender: localParticipantId })
+          body: JSON.stringify({ type, data, sender: localParticipantId }),
+          ...signalTimeout(15000)                   // one lost request must not hold up every later signal
         });
         const body = await response.json().catch(() => ({}));
         if (response.status === 401 && !signalAuthWarned) {
@@ -1855,13 +1858,15 @@ function storeSafeId() {
         setStatus($("#meetStatus"), "error", "Connection lost");
         // If the host still has the participant, rebuild the peer once. This helps
         // when a local tab briefly loses ICE without creating duplicate connections.
+        // "disconnected" usually recovers by itself within a few seconds (a short network drop): rebuilding at once
+        // would cut the running Browser / Desktop Access channel, so it waits 8 s; "failed" is rebuilt quickly.
         if (roomRole === "host" && remotePeerId && participantRoster.has(remotePeerId)) {
           const target = remotePeerId;
           setTimeout(() => {
             if (peerConnection === pc && ["failed", "disconnected"].includes(pc.connectionState)) {
               makeOffer(target).catch(() => {});
             }
-          }, 1200);
+          }, s === "failed" ? 1200 : 8000);
         }
       }
     };
@@ -3774,7 +3779,7 @@ function storeSafeId() {
     RB.watchTimer = setInterval(() => {
       if (!RB.controlling) { clearInterval(RB.watchTimer); return; }
       const quiet = Date.now() - (RB.lastHostMsg || 0);
-      if (quiet > 30000) { endControlling(false, "failed", "The connection to the host was lost."); toast("Browser access ended: the connection to the host was lost", "error"); }
+      if (quiet > 45000) { endControlling(false, "failed", "The connection to the host was lost."); toast("Browser access ended: the connection to the host was lost", "error"); }
       else if (quiet > 7000 && RB.pState !== "reconnecting") setParticipantState("reconnecting", "no answer from the host for a few seconds");
       else if (quiet > 15000 && RB.channel?.readyState === "open") rbSend({ t: "resume" });
     }, 1000);
@@ -4624,7 +4629,9 @@ function storeSafeId() {
     if (!roomCode || polling) return; // overlap na ho, warna same message do baar process hota hai
     polling = true;
     try {
-      const response = await fetch(`${API_URL}/api/signal/${encodeURIComponent(roomCode)}?after=${signalCursor}&me=${encodeURIComponent(localParticipantId)}`, { headers: signalHeaders() });
+      // 10 s at most: a poll stuck on a lossy connection used to stop all polling until it ended, and the server then
+      // counted this person as gone from the meeting (and ended their Chrome / Desktop Access)
+      const response = await fetch(`${API_URL}/api/signal/${encodeURIComponent(roomCode)}?after=${signalCursor}&me=${encodeURIComponent(localParticipantId)}`, { headers: signalHeaders(), ...signalTimeout(10000) });
       if (response.status === 401) { meetingLoginExpired(); return; }
       if (response.status === 403) { rejoinMeeting(); return; }   // the server forgot this page (it restarted): join again
       if (!response.ok) return;
