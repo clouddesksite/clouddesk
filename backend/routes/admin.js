@@ -23,7 +23,7 @@ const User = require("../models/user");
 const Connection = require("../models/connection");
 const Meeting = require("../models/meeting");
 const Room = require("../models/room");
-const { requireAdmin, adminTokenOf } = require("../lib/admin");
+const { requireAdmin, requireAdminUser, adminTokenOf } = require("../lib/admin");
 const adminAuth = require("../lib/admin-auth");
 const mailer = require("../lib/mailer");
 const { clientIp } = require("../lib/client-info");
@@ -33,6 +33,7 @@ const { requirePerm } = require("../lib/admin-roles");       // 2.3.0 role-based
 const router = express.Router();
 const pause = ms => new Promise(r => setTimeout(r, ms));
 router.use((req, res, next) => { res.set("Cache-Control", "no-store"); next(); });
+router.use(requireAdminUser);   // only the two admin accounts (lib/config.js) may use the admin sign-in at all
 const str = (v, max = 256) => (typeof v === "string" && v.length <= max ? v : null);
 const locked = (res, until) => {
   res.set("Retry-After", String(Math.ceil((until - Date.now()) / 1000)));
@@ -192,9 +193,6 @@ router.get("/me", (req, res) => res.json({ ok: true, admin: adminAuth.publicAdmi
 // Change name / username / email / password. Needs the current password; a new password or username ends every
 // other admin session (this one gets a fresh session).
 router.post("/account", async (req, res) => {
-  // Admin access now comes only from the two allowlisted user accounts (lib/config.js); their name / email /
-  // password are changed in the normal CloudDesk account, not here.
-  if (req.admin && !req.admin.passwordHash) return res.status(403).json({ message: "Admin access uses your CloudDesk account. Change your details there.", code: "ADMIN_ACCOUNT_IS_USER" });
   const ip = clientIp(req);
   const keys = ["ip:" + ip, "account"];
   try {

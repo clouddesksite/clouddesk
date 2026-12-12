@@ -15,6 +15,7 @@
   const day = t => (t ? new Date(t).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) : "—");
   const pkr = n => (n == null ? "—" : "PKR " + Number(n).toLocaleString("en-PK", { maximumFractionDigits: 2 }));
   const token = () => { try { return sessionStorage.getItem("clouddesk-admin-token") || ""; } catch { return ""; } };
+  const userAuth = () => { try { const t = sessionStorage.getItem("clouddesk-token") || localStorage.getItem("clouddesk-token") || ""; return t ? { Authorization: "Bearer " + t } : {}; } catch { return {}; } };   // the admin account's CloudDesk login (checked by the server)
   const STATUS = { pending: ["Pending verification", "scheduled"], approved: ["Verified", "live"], rejected: ["Rejected", "danger-pill"] };
   function toast(text, kind) {
     const box = $("#toasts"); if (!box) return;
@@ -24,7 +25,7 @@
     setTimeout(() => { t.classList.add("hide"); setTimeout(() => t.remove(), 400); }, 4200);
   }
   async function api(path, method = "GET", data, blob) {
-    const headers = { "X-Admin-Token": token() };
+    const headers = { ...userAuth(), "X-Admin-Token": token() };
     if (data !== undefined) headers["Content-Type"] = "application/json";
     const r = await fetch("/api/admin/billing" + path, { method, headers, body: data !== undefined ? JSON.stringify(data) : undefined, cache: "no-store" });
     if (blob && r.ok) return r.blob();
@@ -37,7 +38,7 @@
   const can = p => perms.has(p);
   async function loadPerms() {
     try {
-      const r = await fetch("/api/admin/me", { headers: { "X-Admin-Token": token() }, cache: "no-store" });
+      const r = await fetch("/api/admin/me", { headers: { ...userAuth(), "X-Admin-Token": token() }, cache: "no-store" });
       const b = await r.json();
       perms = new Set((b.admin && b.admin.permissions) || []);
     } catch { perms = new Set(); }

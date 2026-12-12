@@ -17,6 +17,7 @@
   const dur = s => { s = Math.max(0, Math.round(s || 0)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return h ? `${h}:${String(m).padStart(2, "0")}:${String(x).padStart(2, "0")}` : `${m}:${String(x).padStart(2, "0")}`; };
   const size = b => (b >= 1073741824 ? (b / 1073741824).toFixed(2) + " GB" : b >= 1048576 ? (b / 1048576).toFixed(1) + " MB" : b >= 1024 ? Math.round(b / 1024) + " KB" : (b || 0) + " B");
   const token = () => { try { return sessionStorage.getItem("clouddesk-admin-token") || ""; } catch { return ""; } };
+  const userAuth = () => { try { const t = sessionStorage.getItem("clouddesk-token") || localStorage.getItem("clouddesk-token") || ""; return t ? { Authorization: "Bearer " + t } : {}; } catch { return {}; } };   // the admin account's CloudDesk login (checked by the server)
 
   function toast(text, kind) {
     const box = $("#toasts"); if (!box) return;
@@ -26,7 +27,7 @@
     setTimeout(() => { t.classList.add("hide"); setTimeout(() => t.remove(), 400); }, 3800);
   }
   async function api(path, method = "GET", data, opts = {}) {
-    const headers = { "X-Admin-Token": token() };
+    const headers = { ...userAuth(), "X-Admin-Token": token() };
     if (data !== undefined) headers["Content-Type"] = "application/json";
     const r = await fetch(path, { method, headers, body: data !== undefined ? JSON.stringify(data) : undefined, cache: "no-store", keepalive: !!opts.keepalive });
     if (opts.blob && r.ok) return r.blob();

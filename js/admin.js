@@ -57,12 +57,18 @@
   const adminToken = () => { try { return sessionStorage.getItem(KEY) || mem; } catch { return mem; } };
   const setAdminToken = t => { mem = t || ""; try { t ? sessionStorage.setItem(KEY, t) : sessionStorage.removeItem(KEY); } catch {} };
 
+  // the CloudDesk login of this browser: the server lets only the two admin accounts use this page
+  const userLoginToken = () => { try { return sessionStorage.getItem("clouddesk-token") || localStorage.getItem("clouddesk-token") || ""; } catch { return ""; } };
+  const leaveAdmin = to => { setAdminToken(""); app.hidden = true; $("#adminAuth").hidden = true; location.replace(to); };
   async function api(path, method = "GET", data) {
     const headers = {};
+    if (userLoginToken()) headers.Authorization = "Bearer " + userLoginToken();
     if (adminToken()) headers["X-Admin-Token"] = adminToken();
     if (data) headers["Content-Type"] = "application/json";
     const r = await fetch(base + path, { method, headers, body: data ? JSON.stringify(data) : undefined, cache: "no-store" });
     const body = await r.json().catch(() => ({}));
+    if (body.code === "ADMIN_USER_LOGIN_REQUIRED") leaveAdmin("login.html");      // not logged in to CloudDesk
+    if (body.code === "ADMIN_FORBIDDEN") leaveAdmin("index.html");               // not one of the two admin accounts
     if (!r.ok) { const e = new Error(body.message || "Request failed"); e.status = r.status; e.code = body.code || ""; e.body = body; throw e; }
     return body;
   }
@@ -269,14 +275,16 @@
     const first = $(`#adminAuth [data-pane="${name}"] input`);
     if (first) setTimeout(() => first.focus(), 0);
   }
-  // Admin access = the CloudDesk login of one of the two admin accounts (checked by the server on every call).
-  // Not logged in -> login page; any other account -> home page. Nothing of the admin panel is shown before that.
-  const userLoginToken = () => { try { return sessionStorage.getItem("clouddesk-token") || localStorage.getItem("clouddesk-token") || ""; } catch { return ""; } };
-  function leaveAdmin(to) { setAdminToken(""); app.hidden = true; $("#adminAuth").hidden = true; location.replace(to); }
-  // "Sign out" leaves the admin page (the CloudDesk login stays); an ended / refused login goes to the login page
   function signedOut(text) {
     clearInterval(state.timer); state.timer = null; clearTimeout(expiryTimer);
-    leaveAdmin(text ? "login.html" : "index.html");
+    if (state.selected) closePanel();
+    closeModals();
+    setAdminToken(""); state.admin = null; state.users = []; state.sig = ""; state.detailSig = ""; render();
+    app.hidden = true; $("#adminMenu").hidden = true;
+    $("#adminAuth").hidden = false;
+    $("#loginPass").value = "";
+    view("login");
+    msg("loginMsg", text || "");
   }
   function signedIn(b) {
     if (b.token) setAdminToken(b.token);
@@ -378,6 +386,7 @@
     closeMenu();
     try { await api("/api/admin/logout", "POST", {}); } catch {}
     signedOut("");
+    msg("loginMsg", "You are signed out.", true);
   });
 
   /* ---------- modals ---------- */
@@ -430,13 +439,16 @@
   });
 
   /* ---------- start ---------- */
-  $("#adminAccountBtn").hidden = true;          // name / email / password are changed in the normal CloudDesk account
-  const userToken = userLoginToken();
-  if (!userToken) leaveAdmin("login.html");
-  else {
-    setAdminToken(userToken);
-    api("/api/admin/me")
-      .then(b => signedIn({ admin: b.admin }))
-      .catch(e => leaveAdmin(e.status === 401 ? "login.html" : "index.html"));
-  }
+  if (!userLoginToken()) { leaveAdmin("login.html"); return; }
+  view("loading");
+  $("#adminAuth").hidden = false;
+  api("/api/admin/status").then(async st => {
+    state.status = st;
+    if (!st.adminExists) return view(st.canSetup ? "setup" : "nosetup");
+    if (adminToken()) {
+      try { const b = await api("/api/admin/me"); return signedIn({ admin: b.admin }); }
+      catch { setAdminToken(""); }
+    }
+    view("login");
+  }).catch(() => { view("login"); msg("loginMsg", "Could not reach the CloudDesk server."); });
 })();
