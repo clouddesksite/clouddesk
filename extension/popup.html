@@ -4,19 +4,21 @@
 <meta charset="UTF-8">
 <title>CloudDesk Browser Control</title>
 <style>
-  body { font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; width: 290px; margin: 0; padding: 14px; color: #1f2340; background: #fff; }
-  h1 { font-size: 15px; margin: 0 0 8px; }
-  .muted { color: #6b7090; font-size: 12px; }
-  .state { margin: 10px 0; padding: 8px 10px; border-radius: 8px; background: #f3f0ff; }
+  /* CloudDesk "Rose cream" theme (same colours as the website, css/theme.css) */
+  body { font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; width: 290px; margin: 0; padding: 14px; color: #1f1512; background: linear-gradient(150deg,#faf3ee 0%,#f4e5dc 100%); }
+  h1 { font-size: 15px; margin: 0 0 8px; display: flex; align-items: center; gap: 8px; }
+  h1 img { width: 22px; height: 22px; flex: none; }
+  .muted { color: #6e5a53; font-size: 12px; }
+  .state { margin: 10px 0; padding: 8px 10px; border-radius: 8px; background: #fffaf7; border: 1px solid #ecdcd3; color: #9c4f3e; }
   .state.live { background: #fdecec; color: #9b1c1c; }
   .state.paused { background: #fff4e0; color: #8a4b00; }
   button { width: 100%; padding: 8px; margin-top: 6px; border: 0; border-radius: 8px; background: #b91c1c; color: #fff; font-weight: 600; cursor: pointer; }
-  button.secondary { background: #4b4f6b; }
-  button:disabled { background: #c9ccd9; cursor: default; }
+  button.secondary { background: #b5614f; }
+  button:disabled { background: #e0c8bc; color: #fffaf7; cursor: default; }
 </style>
 </head>
 <body>
-  <h1>CloudDesk Browser Control</h1>
+  <h1><img src="icons/icon48.png" alt="">CloudDesk Browser Control</h1>
   <div class="muted" id="version"></div>
   <div class="state" id="state">Checking…</div>
   <button id="pause" class="secondary" disabled>Take back control (pause)</button>
