@@ -104,7 +104,7 @@
       <span class="plan-ribbon"><svg class="ic"><use href="#i-crown"/></svg>Premium</span>
       <header class="plan-card-head"><h3>Premium</h3><span class="plan-current" data-current="premium" hidden>Current plan</span></header>
       <p class="plan-price"><b>$<span id="usdPrice">1</span></b><span>/month</span></p>
-      <p class="muted small">Monthly, by debit or credit card. Cancel any time.</p>
+      <p class="muted small">Monthly, with Binance Pay (USDT). Cancel any time.</p>
       <ul class="plan-features">
         <li><svg class="ic"><use href="#i-check"/></svg>Everything in Basic</li>
         <li><svg class="ic"><use href="#i-check"/></svg>Unlimited meetings (no 5-meeting limit)</li>
@@ -129,7 +129,7 @@
         <tr><th scope="row">Number of meetings</th><td>5 per account</td><td class="yes">Unlimited</td></tr>
         <tr><th scope="row">Meeting length</th><td>60 minutes per meeting</td><td class="yes">No CloudDesk time limit</td></tr>
         <tr><th scope="row">“My IP” network choice</th><td class="no">Locked</td><td class="yes">Included</td></tr>
-        <tr><th scope="row">Billing</th><td>—</td><td>Monthly by card; cancel any time</td></tr>
+        <tr><th scope="row">Billing</th><td>—</td><td>Monthly with Binance Pay; cancel any time</td></tr>
       </tbody>
     </table>
     </div>
@@ -140,11 +140,30 @@
 <!-- 3. Premium checkout (card, hosted by a payment provider) -->
 <section class="card checkout" id="pay" aria-labelledby="payTitleH">
   <h2 id="payTitleH">Subscribe to Premium</h2>
-  <p class="muted">$<span data-usd>1</span>/month, paid by debit or credit card on Safepay's secure payment page. CloudDesk never sees or stores your card number or CVV. Premium starts only after Safepay has confirmed the payment and lasts one month; it does not renew automatically – you renew it here when you choose.</p>
+  <p class="muted">$<span data-usd>1</span>/month, paid with Binance Pay (USDT). Premium starts as soon as the payment is confirmed and lasts one month; it does not renew automatically – you renew it here when you choose. Card payments (Safepay) never pass through CloudDesk: your card number and CVV are never seen or stored.</p>
   <div id="checkoutGuest" class="checkout-guest">
     <div class="row wrap"><a class="btn btn-primary" id="loginToUpgrade" href="login.html">Log in to subscribe</a><a class="btn btn-outline" href="signup.html">Create a free account</a></div>
   </div>
   <div id="checkoutBody" hidden>
+    <div class="binance-pay" id="binancePay" hidden>
+      <h3>Pay with Binance <span class="premium-chip">Instant</span></h3>
+      <div class="binance-grid">
+        <figure class="binance-qr"><img src="img/binance-qr.jpg" alt="CloudDesk Binance Pay QR code" width="240" loading="lazy"><figcaption>Binance Pay: <b data-binance-name>hamayilharam</b></figcaption></figure>
+        <div>
+          <ol class="checkout-steps">
+            <li><b>Scan the QR code with your Binance app</b><span>Binance app → Pay → Scan.</span></li>
+            <li><b>Send <span id="binancePrice">1</span> USDT</b><span>Choose USDT as the currency.</span></li>
+            <li><b>Paste the Order ID below</b><span>Binance app → Pay → History → your payment → Order ID.</span></li>
+          </ol>
+          <form id="binanceForm" class="binance-form" novalidate>
+            <div class="field"><input id="binanceOrder" type="text" maxlength="40" placeholder="Binance Order ID" autocomplete="off" aria-label="Binance Order ID" required></div>
+            <button type="submit" class="btn btn-primary" id="binanceBtn">Verify payment &amp; activate Premium</button>
+          </form>
+          <p class="form-msg" id="binanceResult" role="status" hidden></p>
+        </div>
+      </div>
+      <p class="small muted">Premium starts as soon as the payment is found in CloudDesk's Binance account and lasts one month. Each Order ID can be used once.</p>
+    </div>
     <p class="checkout-unset" id="cardUnavailable" role="status"><svg class="ic"><use href="#i-clock"/></svg><span id="cardUnavailableText">Card checkout is not available yet.</span></p>
     <p class="small muted" id="checkoutMode" hidden></p>
     <button type="button" class="btn btn-primary" id="subscribeBtn" disabled aria-describedby="cardUnavailableText">Subscribe to Premium</button>
@@ -167,7 +186,7 @@
     <details><summary>How many meetings can I join on Basic?</summary><p>Each CloudDesk account on Basic can take part in 5 different meetings (as host or participant). The count belongs to your account, so it is the same on every browser, computer and in the Windows app. Rejoining a meeting you are already counted for (after a reload or a lost connection) does not use another one. When all 5 are used, CloudDesk asks you to upgrade; Premium has no meeting limit.</p></details>
     <details><summary>How long can a meeting last?</summary><p>On Basic, a meeting can last 60 minutes. CloudDesk shows the limit when the meeting starts and warns everyone 2 minutes and 1 minute before the end, then ends the meeting cleanly; you can start a new meeting at any time. Meetings created by a Premium account have no CloudDesk time limit.</p></details>
     <details><summary>What do I get with Premium?</summary><p>Meetings longer than 60 minutes and the “My IP” network choice during Chrome Access and Desktop Access. Everything else in CloudDesk is the same on both plans.</p></details>
-    <details><summary>How is my payment verified?</summary><p>Card payments are handled by the payment provider on its own secure page. CloudDesk activates Premium only after the provider has confirmed the payment to CloudDesk's server. Card checkout is being set up and is not available yet; this page shows when it opens.</p></details>
+    <details><summary>How is my payment verified?</summary><p>With Binance Pay, you scan CloudDesk&#39;s QR code in your Binance app, send the Premium price in USDT and paste the Order ID here. CloudDesk&#39;s server finds that payment in CloudDesk&#39;s Binance account and starts Premium at once. Each Order ID can be used only once.</p></details>
     <details><summary>When does Premium end, and how does renewal work?</summary><p>Premium runs for one month at a time. Your current plan, its start date, its expiry date and the days remaining are shown at the top of this page. When Premium ends, your account goes back to Basic automatically; your meetings, reports and account data stay.</p></details>
     <details><summary>A question about a payment?</summary><p>Contact CloudDesk through the <a href="contact.html">Contact</a> page and include the date of the payment.</p></details>
     <details><summary>Does “My IP” change my public IP address?</summary><p>No. CloudDesk cannot change anyone's IP address. During Chrome Access or Desktop Access, “My IP” lets the shared Chrome tab or computer load websites through the internet connection of the person in control, so websites see that person's existing IP address.</p></details>

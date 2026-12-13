@@ -83,3 +83,13 @@
   .plan-compare-card,.checkout,.pay-history,.sub-current{padding:1.1rem}
   .sub-facts{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+
+/* Binance Pay (personal account, Order ID checked by the server) */
+.binance-pay{border:1px solid var(--border);border-radius:14px;padding:1.1rem;margin:0 0 1.25rem;background:var(--surface-2)}
+.binance-pay h3{margin:0 0 .9rem;font-size:1.05rem;display:flex;gap:.5rem;align-items:center}
+.binance-grid{display:grid;grid-template-columns:220px 1fr;gap:1.25rem;align-items:start}
+.binance-qr{margin:0;text-align:center}.binance-qr img{width:100%;height:auto;border-radius:12px;display:block}
+.binance-qr figcaption{font-size:.85rem;color:var(--muted);margin-top:.4rem}
+.binance-form{display:flex;gap:.6rem;flex-wrap:wrap;margin:0 0 .75rem}.binance-form .field{flex:1 1 220px}
+.binance-form input{width:100%}
+@media (max-width:640px){.binance-grid{grid-template-columns:1fr}.binance-qr img{max-width:220px;margin:0 auto}}

@@ -31,6 +31,7 @@ const Payment = require("../models/payment");
 const AccessSession = require("../models/accessSession");
 const sub = require("../lib/subscription");
 const safepay = require("../lib/safepay");
+const binance = require("../lib/binance");
 const crypto = require("crypto");
 const limits = require("../lib/meeting-limits");
 const audit = require("../lib/audit");
@@ -75,7 +76,7 @@ function accountView(u, payments) {
     limits: sub.isAdmin(u) ? { ...sub.limitsOf(plan), meetingMinutes: null } : sub.limitsOf(plan),
     admin: sub.isAdmin(u),
     meetings: { limit: plan === "premium" ? null : sub.BASIC_MEETING_ACCESS, used: Array.isArray(u.meetingAccessCodes) ? u.meetingAccessCodes.length : 0 },
-    pendingPayment: payments.some(p => p.status === "pending" && p.method !== "safepay"),
+    pendingPayment: payments.some(p => p.status === "pending" && p.method === "easypaisa"),
     payments: payments.map(publicPayment)
   };
 }
@@ -312,6 +313,73 @@ router.post("/safepay/webhook", async (req, res) => {
     });
     res.status(result.status).json(result.body);
   } catch (err) { fail(res, err, "process the payment notification"); }
+});
+
+/* ---------------- Binance Pay (personal account, automatic check of the Order ID) ---------------- */
+// The customer pays the QR code, pastes the Order ID; the server checks it in the owner's Binance Pay history
+// (read-only API key from .env) and activates Premium at once. Nothing the browser sends decides the amount.
+const BINANCE_ACTOR = { type: "system", id: "binance", name: "Binance Pay check" };
+const binanceTimes = new Map();                // userId -> [times] (at most 10 checks an hour)
+const BINANCE_REFUSE = {
+  NOT_FOUND: "This Order ID was not found in CloudDesk's Binance Pay payments of the last 7 days. Check the Order ID in your Binance app (Pay → History → the payment) and try again in a minute.",
+  NOT_RECEIVED: "This Order ID is not a payment received by CloudDesk.",
+  WRONG_CURRENCY: "This payment was not sent in USDT. Please contact CloudDesk through the Contact page.",
+  TOO_LITTLE: "The amount of this payment is less than the Premium price. Please contact CloudDesk through the Contact page."
+};
+router.get("/binance", requireUser, async (req, res) => {
+  try {
+    const s = await sub.getSettings();
+    res.json({ available: binance.configured(), priceUsdt: s.usdPrice, payName: binance.config().payName, qr: "img/binance-qr.jpg" });
+  } catch (err) { fail(res, err, "load the Binance checkout"); }
+});
+router.post("/binance/verify", requireUser, async (req, res) => {
+  try {
+    if (!binance.configured()) return res.status(409).json({ message: "Binance Pay is not available yet.", code: "CHECKOUT_UNAVAILABLE" });
+    const orderId = binance.normOrderId((req.body || {}).orderId);
+    if (!binance.ORDER_RE.test(orderId)) return res.status(400).json({ message: "Enter the Order ID from your Binance payment (letters and digits only).", code: "BAD_ORDER_ID" });
+    const now = Date.now();
+    const times = (binanceTimes.get(req.userId) || []).filter(t => now - t < 3600000);
+    if (times.length >= 10) return res.status(429).json({ message: "Too many attempts. Please try again later.", code: "RATE_LIMITED" });
+    times.push(now); binanceTimes.set(req.userId, times);
+
+    const transactionId = "BINANCE-" + orderId;
+    const used = await Payment.findOne({ transactionId }).lean();
+    if (used) {
+      if (used.userId === req.userId && used.status === "approved") return res.json({ ok: true, already: true, premiumUntil: used.subscriptionEnd, message: "This payment is already applied to your account." });
+      audit.log({ action: "payment.duplicate_refused", req, actor: { type: "user", id: req.userId }, details: { transactionId }, category: "system" });
+      return res.status(409).json({ message: "This Order ID has already been used.", code: "DUPLICATE_TRANSACTION" });
+    }
+    const u = await User.findOne({ _id: req.userId }).lean();
+    if (!u) return res.status(404).json({ message: "Account not found" });
+    const s = await sub.getSettings();
+
+    let found;
+    try { found = await binance.findPayment(orderId, { priceUsdt: s.usdPrice }); }
+    catch (err) {
+      console.error("[binance] check:", err.message);
+      return res.status(502).json({ message: "The payment could not be checked with Binance right now. Please try again in a few minutes.", code: "GATEWAY_ERROR" });
+    }
+    if (!found.ok) {
+      audit.log({ action: "payment.binance_refused", req, actor: { type: "user", id: req.userId, name: u.name }, details: { orderId, code: found.code, amount: found.amount, currency: found.currency }, category: "system" });
+      return res.status(found.code === "NOT_FOUND" ? 404 : 409).json({ message: BINANCE_REFUSE[found.code] || "The payment could not be accepted.", code: found.code });
+    }
+
+    let p;
+    try {
+      p = await Payment.create({
+        userId: req.userId, userName: line(u.name, 80), userEmail: line(u.email, 120), method: "binance", transactionId, orderId,
+        amountPkr: found.amount, expectedPkr: s.usdPrice, currency: "USDT", usdPrice: s.usdPrice, gatewayReference: line(found.payer, 80),
+        status: "pending", submittedAt: new Date()
+      });
+    } catch (err) {
+      if (err && err.code === 11000) return res.status(409).json({ message: "This Order ID has already been used.", code: "DUPLICATE_TRANSACTION" });
+      throw err;
+    }
+    const r = await withUserLock(req.userId, () => activateFromPayment(p, { gatewayState: "PAID" },
+      { action: "payment.binance_confirmed", req, actor: BINANCE_ACTOR, details: { provider: "binance", orderId, amount: found.amount, currency: "USDT", payer: found.payer } }));
+    if (r.status !== 200) return res.status(r.status).json(r.body);
+    res.json({ ok: true, premiumUntil: r.body.premiumUntil, message: "Payment confirmed. Premium is now active." });
+  } catch (err) { fail(res, err, "check the Binance payment"); }
 });
 
 router.get("/meeting/:code", requireUser, async (req, res) => {

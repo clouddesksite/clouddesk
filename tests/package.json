@@ -55,6 +55,7 @@
     "test:pwa": "node pwa-test.js",
     "test:android-ui": "node android-ui-test.js",
     "test:safepay": "node safepay-test.js",
+    "test:binance": "node binance-test.js",
     "test:subscription": "node subscription-test.js",
     "test:ui-subscription": "node ui-subscription-test.js"
   },

@@ -13,6 +13,7 @@
   const esc = v => String(v == null ? "" : v).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const when = t => (t ? new Date(t).toLocaleString() : "—");
   const day = t => (t ? new Date(t).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) : "—");
+  const amt = (p, n) => (p.currency === "USDT" ? "USDT " + n : pkr(n));
   const pkr = n => (n == null ? "—" : "PKR " + Number(n).toLocaleString("en-PK", { maximumFractionDigits: 2 }));
   const token = () => { try { return sessionStorage.getItem("clouddesk-admin-token") || ""; } catch { return ""; } };
   const userAuth = () => { try { const t = sessionStorage.getItem("clouddesk-token") || localStorage.getItem("clouddesk-token") || ""; return t ? { Authorization: "Bearer " + t } : {}; } catch { return {}; } };   // the admin account's CloudDesk login (checked by the server)
@@ -64,10 +65,10 @@
     return `<article class="billing-item" data-pay="${esc(p.id)}">
       <header><span class="pill ${cls}">${esc(label)}</span><b>${esc(p.userName || "Customer")}</b><span class="muted small">${esc(p.userEmail || "")}</span>${p.amountMismatch ? '<span class="pill danger-pill">Amount differs</span>' : ""}</header>
       <dl>
-        <div><dt>Transaction ID (TID)</dt><dd class="mono">${esc(p.transactionId)}</dd></div>
-        <div><dt>Amount sent</dt><dd class="${p.amountMismatch ? "mismatch" : ""}">${esc(pkr(p.amountPkr))}</dd></div>
-        <div><dt>Premium price then</dt><dd>${esc(pkr(p.expectedPkr))} ($${esc(p.usdPrice)})</dd></div>
-        <div><dt>Paid to</dt><dd class="mono">${esc(p.receivingNumber || "—")}</dd></div>
+        <div><dt>${p.method === "binance" ? "Binance Order ID" : "Transaction ID (TID)"}</dt><dd class="mono">${esc(p.method === "binance" ? p.orderId : p.transactionId)}</dd></div>
+        <div><dt>Amount sent</dt><dd class="${p.amountMismatch ? "mismatch" : ""}">${esc(amt(p, p.amountPkr))}</dd></div>
+        <div><dt>Premium price then</dt><dd>${esc(amt(p, p.expectedPkr))} (${esc(p.usdPrice)})</dd></div>
+        <div><dt>Paid to</dt><dd class="mono">${esc(p.method === "binance" ? "Binance Pay (checked automatically)" : p.receivingNumber || "—")}</dd></div>
         <div><dt>Submitted</dt><dd>${esc(when(p.submittedAt))}</dd></div>
         <div><dt>Customer account ID</dt><dd class="mono">${esc(p.userId)}</dd></div>
         ${p.status !== "pending" ? `<div><dt>Decided</dt><dd>${esc(when(p.decidedAt))} by ${esc(p.decidedByName || "—")}</dd></div>` : ""}
@@ -78,7 +79,7 @@
         ${p.hasReceipt ? '<button type="button" class="btn btn-outline btn-sm" data-pact="receipt">View receipt</button>' : '<span class="small muted">No receipt picture</span>'}
         ${manage ? `
           <textarea class="input" data-note maxlength="500" placeholder="Internal note (required to reject or to accept a different amount)" aria-label="Internal note"></textarea>
-          ${p.amountMismatch ? '<label class="row small"><input type="checkbox" data-resolve> Accept this amount (I checked it in Easypaisa)</label>' : ""}
+          ${p.amountMismatch ? '<label class="row small"><input type="checkbox" data-resolve> Accept this amount (I checked it)</label>' : ""}
           <button type="button" class="btn btn-primary btn-sm" data-pact="approve">Approve: Premium for one month</button>
           <button type="button" class="btn btn-outline btn-sm" data-pact="reject">Reject</button>` : ""}
       </div>
@@ -89,7 +90,7 @@
     const b = await api("/payments?status=" + encodeURIComponent(tab));
     counts(b.counts);
     panel.innerHTML = b.payments.length ? b.payments.map(paymentItem).join("")
-      : empty(tab === "pending" ? "No payments waiting" : "No payments here", tab === "pending" ? "New Easypaisa submissions appear here." : "");
+      : empty(tab === "pending" ? "No payments waiting" : "No payments here", tab === "pending" ? "Payments that need a decision appear here." : "");
   }
   async function renderSubscribers() {
     const b = await api("/subscribers");
@@ -104,7 +105,6 @@
     const s = await api("/settings");
     const ro = can("payments.settings") ? "" : " disabled";
     panel.innerHTML = `<form class="billing-settings" id="paySettings" novalidate>
-      <div class="field"><label for="psNumber">Easypaisa receiving number</label><input class="input" id="psNumber" inputmode="numeric" maxlength="11" value="${esc(s.receivingNumber)}"${ro}></div>
       <div class="field"><label for="psTitle">Account title (shown to customers, optional)</label><input class="input" id="psTitle" maxlength="80" value="${esc(s.accountTitle || "")}"${ro}></div>
       <div class="field"><label for="psUsd">Premium price (USD per month)</label><input class="input" id="psUsd" inputmode="decimal" value="${esc(s.usdPrice)}"${ro}></div>
       <div class="field"><label for="psPkr">Exact Premium price in PKR <span class="muted">(used first)</span></label><input class="input" id="psPkr" inputmode="decimal" placeholder="e.g. the amount you want to receive" value="${esc(s.pkrPrice == null ? "" : s.pkrPrice)}"${ro}></div>
@@ -112,14 +112,14 @@
       <div class="field"><label>Price customers pay now</label><p class="mono"><b>${s.amountPkr ? esc(pkr(s.amountPkr)) : "Not set: checkout shows “awaiting configuration”"}</b></p></div>
       <div class="field full"><label for="psInstr">Payment instructions (optional)</label><textarea class="input" id="psInstr" maxlength="600" rows="3"${ro}>${esc(s.instructions || "")}</textarea></div>
       <label class="row small full"><input type="checkbox" id="psAccept"${s.acceptingPayments ? " checked" : ""}${ro}> Accept new payment submissions</label>
-      <p class="small muted full">Verification: manual (an administrator checks every transaction in the Easypaisa account). No exchange rate is built in: set the exact PKR price or a rate yourself. Last change: ${esc(when(s.updatedAt))}${s.updatedBy ? " by " + esc(s.updatedBy) : ""}.</p>
+      <p class="small muted full">The USD price is also the Binance Pay price in USDT (checked automatically). The PKR price is used for card checkout; no exchange rate is built in. Last change: ${esc(when(s.updatedAt))}${s.updatedBy ? " by " + esc(s.updatedBy) : ""}.</p>
       ${ro ? "" : '<div class="full"><button class="btn btn-primary" type="submit">Save payment settings</button></div>'}
     </form>`;
     $("#paySettings").addEventListener("submit", async e => {
       e.preventDefault();
       try {
         await api("/settings", "PUT", {
-          receivingNumber: $("#psNumber").value.trim(), accountTitle: $("#psTitle").value.trim(), usdPrice: $("#psUsd").value.trim(),
+          accountTitle: $("#psTitle").value.trim(), usdPrice: $("#psUsd").value.trim(),
           pkrPrice: $("#psPkr").value.trim(), usdToPkr: $("#psRate").value.trim(), instructions: $("#psInstr").value.trim(), acceptingPayments: $("#psAccept").checked
         });
         toast("Payment settings saved.", "success");
@@ -155,7 +155,7 @@
       }
       if (act === "approve") {
         const resolve = !!(item.querySelector("[data-resolve]") || {}).checked;
-        if (!confirm("Approve this payment? Only approve after you found this transaction ID and amount in the Easypaisa account. The customer gets Premium for one month.")) return;
+        if (!confirm("Approve this payment? Only approve after you found this transaction ID and amount in the account it was paid to. The customer gets Premium for one month.")) return;
         b.disabled = true;
         const r = await api(`/payments/${encodeURIComponent(item.dataset.pay)}/approve`, "POST", { note: note.trim(), resolveMismatch: resolve });
         toast(`Approved: Premium until ${day(r.premiumUntil)}.`, "success");

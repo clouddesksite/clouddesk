@@ -8,7 +8,7 @@
   const $$ = s => [...document.querySelectorAll(s)];
   const token = () => { try { return authStore.get("clouddesk-token") || ""; } catch { return ""; } };
   const day = d => (d ? new Date(d).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) : "—");
-  const money = p => (p.amountPkr != null ? "PKR " + Number(p.amountPkr).toLocaleString("en-PK", { maximumFractionDigits: 2 }) : "—");
+  const money = p => (p.currency === "USDT" ? "USDT " + Number(p.amountPkr) : p.amountPkr != null ? "PKR " + Number(p.amountPkr).toLocaleString("en-PK", { maximumFractionDigits: 2 }) : "—");
   const STATUS = { pending: ["Pending Verification", "scheduled"], approved: ["Approved", "live"], rejected: ["Rejected", "danger-pill"], failed: ["Payment failed", "danger-pill"], cancelled: ["Cancelled", ""], expired: ["Not completed", ""] };
   const pendingLabel = p => (p.method === "safepay" ? "Awaiting confirmation" : STATUS.pending[0]);
   const STATE = { active: "Active", expired: "Expired", cancelled: "Cancelled", none: "Free plan" };
@@ -106,12 +106,42 @@
       const [label0, cls] = STATUS[p.status] || [p.status, ""];
       const label = p.status === "pending" ? pendingLabel(p) : label0;
       const st = el("td"); st.append(el("span", "pill " + cls, label));
-      tr.append(el("td", "", day(p.submittedAt)), el("td", "mono", p.method === "safepay" ? p.orderId : p.transactionId), el("td", "", money(p)), st,
+      tr.append(el("td", "", day(p.submittedAt)), el("td", "mono", p.method === "safepay" || p.method === "binance" ? p.orderId : p.transactionId), el("td", "", money(p)), st,
         el("td", "", p.subscriptionStart ? day(p.subscriptionStart) + " – " + day(p.subscriptionEnd) : "—"));
       return tr;
     }));
     $("#historyTable").hidden = !list.length;
     $("#historyEmpty").hidden = !!list.length;
+  }
+
+  // Binance Pay: the customer pays the QR code, then the SERVER looks the Order ID up in CloudDesk's Binance account
+  function renderBinance(b) {
+    const box = $("#binancePay"); if (!box) return;
+    box.hidden = !b.available;
+    // with Binance Pay open, an unavailable card checkout is not shown (it would read as "cannot be bought")
+    const btn = $("#subscribeBtn");
+    if (b.available && btn && btn.disabled) { $("#cardUnavailable").hidden = true; btn.hidden = true; }
+    $("#binancePrice").textContent = b.priceUsdt;
+    $$("[data-binance-name]").forEach(e => { e.textContent = b.payName; });
+  }
+  function binanceMsg(text, kind) {
+    const m = $("#binanceResult"); m.textContent = text; m.hidden = !text; m.className = "form-msg" + (kind ? " " + kind : "");
+  }
+  async function verifyBinance(e) {
+    e.preventDefault();
+    const orderId = $("#binanceOrder").value.replace(/\s+/g, "");
+    if (!/^[0-9A-Za-z]{6,40}$/.test(orderId)) { binanceMsg("Enter the Order ID from your Binance payment.", "error"); return; }
+    const btn = $("#binanceBtn"); btn.disabled = true;
+    binanceMsg("Checking the payment with Binance…", "");
+    try {
+      const r = await fetch(API_URL + "/api/subscription/binance/verify", { method: "POST", headers: { Authorization: "Bearer " + token(), "Content-Type": "application/json" }, body: JSON.stringify({ orderId }), cache: "no-store" });
+      const b = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(b.message || "The payment could not be checked.");
+      binanceMsg((b.message || "Payment confirmed.") + " Premium is active until " + day(b.premiumUntil) + ".", "ok");
+      $("#binanceOrder").value = "";
+      load();
+    } catch (err) { binanceMsg(err.message, "error"); }
+    btn.disabled = false;
   }
 
   async function load() {
@@ -123,6 +153,7 @@
       try { const c = await get("/api/subscription/checkout", true); account = `${c.account.name} (${c.account.email})`; } catch {}
       renderCurrent(me, account);
       renderHistory(me.payments || []);
+      try { renderBinance(await get("/api/subscription/binance", true)); } catch {}
     } catch (err) {
       if (err.status !== 401) { const n = $("#subGuest p"); if (n) n.textContent = "Your plan could not be loaded: " + err.message; }
     }
@@ -132,6 +163,7 @@
   $("#loginToUpgrade")?.addEventListener("click", remember);
   $("#premiumCta")?.addEventListener("click", e => { if (!token()) { e.preventDefault(); remember(); location.assign("login.html"); } });
   $("#subscribeBtn")?.addEventListener("click", subscribe);
+  $("#binanceForm")?.addEventListener("submit", verifyBinance);
   load();
   checkoutReturn();
 })();
