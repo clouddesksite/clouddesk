@@ -98,7 +98,7 @@
       p.className = "muted";
       p.textContent = premium ? `Active · ${left} day${left === 1 ? "" : "s"} left (until ${date}).`
         : m.status === "expired" ? `Premium expired on ${date}.`
-          : `Active · ${(m.meetings && m.meetings.used) || 0} of ${(m.meetings && m.meetings.limit) || 5} meetings used.`;
+          : `Active · ${(m.meetings && m.meetings.used) || 0} of ${(m.meetings && m.meetings.limit) || 3} meetings used.`;
       if (m.pendingPayment) p.textContent += " A payment is waiting for verification.";
       head.append(h, p);
       const acts = document.createElement("div");

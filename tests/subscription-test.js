@@ -14,17 +14,21 @@ async function req(method, p, { user, admin, body, headers = {}, raw } = {}) {
   const h = { ...headers };
   if (user) h.Authorization = "Bearer " + tok(user);
   if (admin) h["X-Admin-Token"] = admin;
+  // admin pages also need the CloudDesk login of one of the two admin accounts (lib/admin.js)
+  if ((admin || p.startsWith("/api/admin/")) && !user) h.Authorization = "Bearer " + tok(ADMIN_USER);
   if (body !== undefined) h["Content-Type"] = "application/json";
   const r = await fetch(BASE + p, { method, headers: h, body: body !== undefined ? JSON.stringify(body) : undefined });
   if (raw) return r;
   let b = {}; try { b = await r.json(); } catch {}
   return { status: r.status, body: b };
 }
+const ADMIN_USER = "ad0000000000000000000001";
 const U = { a: "a10000000000000000000001", b: "b10000000000000000000002", c: "c10000000000000000000003", d: "d10000000000000000000004", host: "e10000000000000000000005" };
 const PNG = Buffer.from("89504e470d0a1a0a0000000d4948445200000001000000010806000000" + "1f15c4890000000d49444154789c6360000002000154a24f5d0000000049454e44ae426082", "hex");
 
 (async () => {
   // existing accounts: created before 2.6.0, no subscription fields at all
+  harness.userStore.push({ _id: ADMIN_USER, name: "Owner", email: "haramatif330@gmail.com", password: "x" });
   for (const [k, id] of Object.entries(U)) harness.userStore.push({ _id: id, name: "User " + k.toUpperCase(), email: k + "@example.com", password: "x" });
   await sleep(2500);
 
@@ -50,7 +54,7 @@ const PNG = Buffer.from("89504e470d0a1a0a0000000d4948445200000001000000010806000
   const ADMIN = r.body.token;
   check("(setup) a Super Admin session", r.status === 200 && !!ADMIN, r);
   check("payment settings: no admin session -> 401", (await req("PUT", "/api/admin/billing/settings", { body: { pkrPrice: 560 } })).status === 401);
-  check("payment settings: a USER login is not an admin session -> 401", (await req("PUT", "/api/admin/billing/settings", { user: U.a, body: { pkrPrice: 560 } })).status === 401);
+  check("payment settings: a normal USER login is refused (403, not an admin account)", (await req("PUT", "/api/admin/billing/settings", { user: U.a, body: { pkrPrice: 560 } })).status === 403);
   harness.adminStore[0].role = "monitor";
   r = await req("PUT", "/api/admin/billing/settings", { admin: ADMIN, body: { pkrPrice: 560 } });
   check("payment settings: an admin role without payments.settings (Monitor) -> 403", r.status === 403 && r.body.code === "ADMIN_FORBIDDEN", r);
@@ -96,7 +100,7 @@ const PNG = Buffer.from("89504e470d0a1a0a0000000d4948445200000001000000010806000
   check("a forged token signed with another key is refused", (await fetch(BASE + "/api/subscription/me", { headers: { Authorization: "Bearer " + jwt.sign({ id: U.a }, "attacker") } })).status === 401);
 
   /* ---------- admin review ---------- */
-  check("approve: no admin session -> 401", (await req("POST", `/api/admin/billing/payments/${payA}/approve`, { user: U.a, body: {} })).status === 401);
+  check("approve: a normal user is refused (401/403)", [401, 403].includes((await req("POST", `/api/admin/billing/payments/${payA}/approve`, { user: U.a, body: {} })).status));
   harness.adminStore[0].role = "auditor";
   check("approve: an admin role without payments.manage (Auditor) -> 403", (await req("POST", `/api/admin/billing/payments/${payA}/approve`, { admin: ADMIN, body: {} })).status === 403);
   harness.adminStore[0].role = "superadmin";
@@ -106,7 +110,7 @@ const PNG = Buffer.from("89504e470d0a1a0a0000000d4948445200000001000000010806000
   const rec = await req("GET", `/api/admin/billing/payments/${payA}/receipt`, { admin: ADMIN, raw: true });
   const recBuf = Buffer.from(await rec.arrayBuffer());
   check("admin can open the receipt: image/png, locked down (CSP none, nosniff)", rec.status === 200 && rec.headers.get("content-type") === "image/png" && /default-src 'none'/.test(rec.headers.get("content-security-policy") || "") && rec.headers.get("x-content-type-options") === "nosniff" && recBuf.equals(PNG));
-  check("a user cannot open the receipt", (await req("GET", `/api/admin/billing/payments/${payA}/receipt`, { user: U.a })).status === 401);
+  check("a user cannot open the receipt", [401, 403].includes((await req("GET", `/api/admin/billing/payments/${payA}/receipt`, { user: U.a })).status));
   const before = Date.now();
   r = await req("POST", `/api/admin/billing/payments/${payA}/approve`, { admin: ADMIN, body: { note: "Checked in Easypaisa app" } });
   const until = new Date(r.body.premiumUntil);
@@ -227,25 +231,25 @@ const PNG = Buffer.from("89504e470d0a1a0a0000000d4948445200000001000000010806000
   check("time is not reset by leaving and joining: the used time is kept per meeting code", (await req("GET", "/api/subscription/meeting/LIMP1", { user: U.d })).body.usedSeconds >= 5 * 3600);
   check("the limit is in the audit log", harness.auditStore.some(l => l.action === "meeting.plan_limit_reached" && l.targetId === "LIMB1"));
 
-  /* ---------- Basic: at most 5 different meetings per account ---------- */
+  /* ---------- Basic: at most 3 different meetings per account ---------- */
   const Q = "f30000000000000000000001", QP = "f30000000000000000000002";
   harness.userStore.push({ _id: Q, name: "Quota User", email: "quota@gmail.com", password: "x" },
     { _id: QP, name: "Quota Premium", email: "quotap@gmail.com", password: "x", subscriptionStatus: "active", premiumSince: new Date(), premiumUntil: new Date(Date.now() + 20 * 86400000) });
   for (let i = 1; i <= 8; i++) harness.roomStore.push({ _id: "rq" + i, name: "Quota " + i, code: "QUOTA" + i, options: { browserControl: false }, ownerId: U.host, createdAt: new Date() });
   let okJoins = 0;
-  for (let i = 1; i <= 5; i++) if ((await join("QUOTA" + i, Q, "q" + i, "Quota User")).status === 200) okJoins++;
-  check("Basic: 5 different meetings can be joined", okJoins === 5, okJoins);
+  for (let i = 1; i <= 3; i++) if ((await join("QUOTA" + i, Q, "q" + i, "Quota User")).status === 200) okJoins++;
+  check("Basic: 3 different meetings can be joined", okJoins === 3, okJoins);
   r = await req("GET", "/api/subscription/me", { user: Q });
-  check("/me reports 5 of 5 meetings used", r.body.meetings && r.body.meetings.used === 5 && r.body.meetings.limit === 5, r.body.meetings);
-  r = await join("QUOTA6", Q, "q6", "Quota User");
-  check("Basic: the 6th meeting is refused with a Premium message (403 MEETING_QUOTA_REACHED)", r.status === 403 && r.body.code === "MEETING_QUOTA_REACHED" && /Premium/.test(r.body.message), r);
-  check("refused meeting: the account did not enter it (not counted, not a member)", harness.userStore.find(u => u._id === Q).meetingAccessCodes.length === 5 && !harness.userStore.find(u => u._id === Q).meetingAccessCodes.includes("QUOTA6"));
+  check("/me reports 3 of 3 meetings used", r.body.meetings && r.body.meetings.used === 3 && r.body.meetings.limit === 3, r.body.meetings);
+  r = await join("QUOTA4", Q, "q4", "Quota User");
+  check("Basic: the 4th meeting is refused with a Premium message (403 MEETING_QUOTA_REACHED)", r.status === 403 && r.body.code === "MEETING_QUOTA_REACHED" && /Premium/.test(r.body.message), r);
+  check("refused meeting: the account did not enter it (not counted, not a member)", harness.userStore.find(u => u._id === Q).meetingAccessCodes.length === 3 && !harness.userStore.find(u => u._id === Q).meetingAccessCodes.includes("QUOTA4"));
   r = await join("QUOTA2", Q, "q2b", "Quota User");
-  check("rejoining a meeting already counted (reconnect / another window) is allowed and not counted again", r.status === 200 && harness.userStore.find(u => u._id === Q).meetingAccessCodes.length === 5, r);
-  check("the join page check refuses the 6th meeting too (GET /api/rooms/:code)", (await req("GET", "/api/rooms/QUOTA7", { user: Q })).body.code === "MEETING_QUOTA_REACHED");
+  check("rejoining a meeting already counted (reconnect / another window) is allowed and not counted again", r.status === 200 && harness.userStore.find(u => u._id === Q).meetingAccessCodes.length === 3, r);
+  check("the join page check refuses the 4th meeting too (GET /api/rooms/:code)", (await req("GET", "/api/rooms/QUOTA7", { user: Q })).body.code === "MEETING_QUOTA_REACHED");
   check("...but still opens a meeting already counted", (await req("GET", "/api/rooms/QUOTA3", { user: Q })).status === 200);
   r = await req("POST", "/api/rooms", { user: Q, body: { name: "Sixth own meeting", code: "QUOTAOWN", options: { browserControl: false } } });
-  check("creating a new meeting is refused once 5 are used", r.status === 403 && r.body.code === "MEETING_QUOTA_REACHED", r);
+  check("creating a new meeting is refused once 3 are used", r.status === 403 && r.body.code === "MEETING_QUOTA_REACHED", r);
   r = await req("POST", "/api/signal/QUOTA6", { user: Q, headers: { "User-Agent": "CloudDesk-Desktop/2.5.1 Electron", "X-Forwarded-For": "8.8.8.8", Cookie: "clouddesk-meetings=0" }, body: { type: "peer-join", sender: "other-device-1", data: { name: "Quota User" } } });
   check("another device / app / cleared browser (new participant id, other headers) is still refused: counted per account", r.status === 403 && r.body.code === "MEETING_QUOTA_REACHED", r);
   const raceRes = await Promise.all(["QUOTA7", "QUOTA8"].map((c, i) => join(c, U.b, "race" + i, "User B")));
@@ -253,11 +257,11 @@ const PNG = Buffer.from("89504e470d0a1a0a0000000d4948445200000001000000010806000
   let pj = 0;
   for (let i = 1; i <= 8; i++) if ((await join("QUOTA" + i, QP, "qp" + i, "Quota Premium")).status === 200) pj++;
   check("Premium: no meeting limit (8 different meetings joined)", pj === 8, pj);
-  // the user becomes Premium after an approved payment -> the 6th meeting opens
+  // the user becomes Premium after an approved payment -> the 4th meeting opens
   Object.assign(harness.userStore.find(u => u._id === Q), { subscriptionStatus: "active", premiumSince: new Date(), premiumUntil: new Date(Date.now() + 20 * 86400000) });
   sub.forget(Q);
-  check("after upgrading, the 6th meeting can be joined", (await join("QUOTA6", Q, "q6b", "Quota User")).status === 200);
-  check("plans: Basic lists 5 meetings, Premium unlimited", (await req("GET", "/api/subscription/plans")).body.plans.map(x => x.limits.meetings).join(",") === "5,");
+  check("after upgrading, the 4th meeting can be joined", (await join("QUOTA4", Q, "q6b", "Quota User")).status === 200);
+  check("plans: Basic lists 3 meetings, Premium unlimited", (await req("GET", "/api/subscription/plans")).body.plans.map(x => x.limits.meetings).join(",") === "3,");
 
   console.log(`\n${pass}/${pass + fail} passed`);
   process.exit(fail ? 1 : 0);

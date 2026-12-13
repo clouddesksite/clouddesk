@@ -105,10 +105,10 @@ let peerConnection = null;
 let meetingSessionId = null;
 let unreadChatCount = 0;
 
-// 2.6.0: the server refused because this Basic account has used its 5 meetings -> the Premium dialog
+// 2.6.0: the server refused because this Basic account has used its 3 meetings -> the Premium dialog
 function meetingQuotaUpsell(result) {
   if (!result || result.code !== "MEETING_QUOTA_REACHED" || !window.CloudDeskPremium) return false;
-  window.CloudDeskPremium.showUpgrade({ text: (result.message || "CloudDesk Basic includes 5 meetings per account.") + " Premium is $1/month." });
+  window.CloudDeskPremium.showUpgrade({ text: (result.message || "CloudDesk Basic includes 3 meetings per account.") + " Premium is $1/month." });
   return true;
 }
 
@@ -214,7 +214,7 @@ CloudDesk.services = {
     const result = await response.json();
 
     if (!response.ok) {
-      meetingQuotaUpsell(result);                              // 2.6.0: Basic - 5 meetings per account
+      meetingQuotaUpsell(result);                              // 2.6.0: Basic - 3 meetings per account
       throw new Error(result.message || "Could not create room");
     }
 
@@ -241,7 +241,7 @@ CloudDesk.services = {
     const result = await response.json();
 
     if (!response.ok) {
-      meetingQuotaUpsell(result);                              // 2.6.0: Basic - 5 meetings per account
+      meetingQuotaUpsell(result);                              // 2.6.0: Basic - 3 meetings per account
       throw new Error(result.message || "Room not found");
     }
 
@@ -4751,7 +4751,7 @@ function storeSafeId() {
       if (joined.status === 409) { await leaveBecauseFull(); return; }
       if (ADMIN_REFUSALS.has(joined.body && joined.body.code)) { await leaveByAdmin(joined.message); return; }
       if (joined.body && joined.body.code === PLAN_REFUSAL) { await leaveByAdmin(joined.message, { plan: true }); return; }
-      if (joined.body && joined.body.code === "MEETING_QUOTA_REACHED") {          // 2.6.0: Basic - 5 meetings per account
+      if (joined.body && joined.body.code === "MEETING_QUOTA_REACHED") {          // 2.6.0: Basic - 3 meetings per account
         setStatus($("#meetStatus"), "error", "Meeting limit reached");
         try { await endMeetingSession(); } catch {}
         if (!meetingQuotaUpsell(joined.body)) toast(joined.message, "error");

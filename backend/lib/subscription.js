@@ -39,7 +39,7 @@ function statusOfDoc(u, now = Date.now()) {
 }
 const meetingLimitMinutes = plan => (plan === "premium" ? PREMIUM_MEETING_MINUTES : BASIC_MEETING_MINUTES);
 function limitsOf(plan) {
-  return { plan, meetingMinutes: meetingLimitMinutes(plan), myIp: plan === "premium", meetings: plan === "premium" ? null : 5 };
+  return { plan, meetingMinutes: meetingLimitMinutes(plan), myIp: plan === "premium", meetings: plan === "premium" ? null : BASIC_MEETING_ACCESS };
 }
 
 // short cache so the 1-second meeting sweep does not read the database every second; changed at once on approval
@@ -130,11 +130,11 @@ function cardCheckout(settings) {
   return { available: true, status: "ready", provider: "safepay", env, amountPkr: settings ? settings.amountPkr : null, message: env === "sandbox" ? "Test mode (Safepay sandbox): no real money is charged." : "" };
 }
 
-/* ---- Basic: at most 5 different meetings per account (Premium: no limit) ----
+/* ---- Basic: at most 3 different meetings per account (Premium: no limit) ----
    Counted on the server per ACCOUNT (not per browser/device/code entry): the distinct meeting codes the account
    entered while on Basic are stored on the user. Entering the same meeting again (reload, reconnect, second window)
    does not count again. Premium accounts are not limited and their meetings are not counted. */
-const BASIC_MEETING_ACCESS = 5;
+const BASIC_MEETING_ACCESS = 3;
 const accessLocks = new Map();
 function lockUser(id, fn) {
   const prev = accessLocks.get(id) || Promise.resolve();

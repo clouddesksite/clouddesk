@@ -443,7 +443,7 @@ app.post("/api/signal/:code", requireSignalUser, async (req, res) => {
             const refusal = require("./lib/platform").joinRefusal(roomDoc, req.signalUserId);
             const alreadyIn = [...room.owners.entries()].some(([pid, uid]) => uid === req.signalUserId && room.members.has(pid) && !room.left.has(pid));
             if (refusal && !(refusal.code === "MEETING_LOCKED" && alreadyIn)) return res.status(refusal.status).json({ message: refusal.message, code: refusal.code });
-            // 2.6.0: CloudDesk Basic - at most 5 different meetings per account (counted once per meeting, on the server)
+            // 2.6.0: CloudDesk Basic - at most 3 different meetings per account (counted once per meeting, on the server)
             const quota = await subscriptionLib.meetingAccessRecord(req.signalUserId, code);
             if (quota) return res.status(quota.status).json({ message: quota.message, code: quota.code, limit: quota.limit });
         }

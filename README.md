@@ -52,7 +52,7 @@ review) and the requirements (code style, tests, no secrets in commits). CloudDe
 
 # Plans: Basic and Premium (subscription.html)
 
-- **Basic** (free, every account by default): at most 5 different meetings per account (counted on the server per
+- **Basic** (free, every account by default): at most 3 different meetings per account (counted on the server per
   account; rejoining the same meeting is not counted again), meetings up to 60 minutes (a notice at the start, warnings at 58 and 59 minutes; then the
   meeting ends cleanly). "My IP" is locked.
 - **Premium** ($1/month): unlimited meetings, no CloudDesk meeting time limit for meetings the account creates, and "My IP" during Chrome

@@ -82,7 +82,7 @@
     $("#subChip").hidden = !premium;
     $("#current").classList.toggle("is-premium", premium);
     $("#subNote").textContent = premium ? "Premium: meetings without a CloudDesk time limit and “My IP”."
-      : "Basic: up to 5 meetings per account, each up to 60 minutes; “My IP” is locked.";
+      : "Basic: up to 3 meetings per account, each up to 60 minutes; “My IP” is locked.";
     const act = $("#subActions");
     act.replaceChildren();
     const a = el("a", "btn btn-sm " + (premium && left > 7 ? "btn-outline" : "btn-primary"), premium ? (left <= 7 ? "Renew Premium" : "See Premium checkout") : (me.status === "expired" ? "Renew Premium" : "Upgrade to Premium"));
