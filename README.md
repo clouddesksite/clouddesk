@@ -82,13 +82,12 @@ review) and the requirements (code style, tests, no secrets in commits). CloudDe
 **New in 2.4.0:** Admin → Live Meeting Monitoring shows, for each meeting you open, *Camera 1 | Camera 2 | System view*
 (the shared screen, Desktop Access or Chrome Access, labelled **CHROME VIEW** or **DESKTOP VIEW**). The meeting list has
 search, filters and pages over **all** running meetings (no fixed limit). Recording was removed (no Record button, no
-Meeting Recordings page). Details: PROGRESS-REPORT.md, TEST-REPORT.md.
+Meeting Recordings page). Details: CHANGES.md.
 
 ## Earlier: CloudDesk 2.3.1 — Cookie consent + measured performance
 
 - **Cookie consent** on the website and in the desktop app ("We Value Your Privacy"; Cookie settings in the footer, the
-  account menu and the app menu). Details: COOKIE-CONSENT-IMPLEMENTATION.md. Optional setting: `COOKIE_POLICY_VERSION`.
-- **How much RAM / CPU / bandwidth CloudX needs and how many users it handles**: PERFORMANCE-REPORT.md (start there).
+  account menu and the app menu). Optional setting: `COOKIE_POLICY_VERSION`.
 
 # CloudDesk 2.3.0 — Super Admin, live monitoring (with consent), recordings, sessions, audit logs
 
@@ -109,7 +108,7 @@ Open **/admin** and sign in as before. The admin page now has five sections:
 - Nothing to migrate: the new collections are created automatically; existing logins keep working.
 - Optional settings (backend/.env): `RECORDINGS_DIR`, `RECORDING_MAX_MB`, `RECORDING_RETENTION_DAYS`,
   `LOG_RETENTION_DAYS`, `MONITOR_CONSENT_SECONDS`, `RECORDING_CONSENT_SECONDS` — see the settings table below.
-  Details: CHANGES.md, PROGRESS-REPORT.md, TEST-REPORT.md.
+  Details: CHANGES.md.
 
 # CloudDesk 2.2.1 — Activity Report (PDF)
 
@@ -165,7 +164,7 @@ and on the dashboard (View / Download). Details: CHANGES.md. The PDFs are kept i
 > - **Desktop Access:** the person whose computer is shared is in the app. The other person (Chrome or app) presses
 >   **Request Desktop Access**.
 > - **Chrome Access:** the person whose Chrome is shared is in Google Chrome with the extension.
-> - Steps: `desktop-app.html`. Full list of changes: `CHANGES.md`. Test results: `TEST-REPORT.md`.
+> - Steps: `desktop-app.html`. Full list of changes: `CHANGES.md`.
 
 Browser-based meetings: video, audio, screen sharing, chat, and two kinds of remote access. **Chrome Access** shares
 your Chrome window through the Chrome extension. **Desktop Access** shares your whole computer through the CloudDesk
@@ -258,7 +257,6 @@ the meeting with a Copy button (Section 6).
 | `backend/routes/` | `auth.js` (sign-up, login, reset, contact), `rooms.js`, `meetings.js`, `access.js` |
 | `backend/.env.example` | all settings, placeholders only — copy to `backend/.env` |
 | `tests/` | automated tests (see Section 8) |
-| `legacy/` | retired code kept for reference only — not served, not used |
 
 The ZIP contains no `node_modules/` (created by `npm install`), no real `.env`, no `backend/data/` (secrets and keys
 are created on first start) and no `extension/server-key.js` (written by your server on start).
@@ -552,8 +550,6 @@ The browser tests open visible windows. On Linux run them under
   route is as fast as the meeting connection between the two computers, so pages load slower than on the owner's own
   connection.
 
-## 10. Legacy files (not used)
+## 10. Legacy files
 
-- `legacy/desktop-agent/` — the old operating-system agent (retired earlier).
-- `legacy/isolated-browser-1.7.0/` — the 1.7.0 experiment that ran a separate private browser on the server instead
-  of your Chrome. Withdrawn in 1.7.1: it was not the owner's Chrome, and websites such as Google treated it as a bot.
+The old desktop agent and the 1.7.0 isolated-browser experiment were removed (see the git history if needed).
