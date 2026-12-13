@@ -42,7 +42,7 @@ const authStore = {
     authStore.set("clouddesk-token", token, !!remember);
     if (name) authStore.set("clouddesk-user", name, !!remember);
   },
-  signOut() { authStore.del("clouddesk-token"); authStore.del("clouddesk-user"); },
+  signOut() { authStore.del("clouddesk-token"); authStore.del("clouddesk-user"); authStore.del("clouddesk-admin-token"); },
   // seconds left on the stored login (from the token itself), or 0 when it has expired / is unreadable
   secondsLeft() {
     const t = authStore.get("clouddesk-token");

@@ -15,7 +15,7 @@
  *  - Only a scrypt hash of the password is stored (random salt, N=32768). Strong passwords only.
  *  - 5 wrong tries lock the admin sign-in for 15 minutes (per IP address and for the account; doubling each time,
  *    up to 24 h); every wrong try waits a moment; a wrong username and a wrong password give the same answer.
- *  - Admin sessions: signed with their own key, 2 hours, ended by "Sign out", and ALL end when the password changes.
+ *  - Admin sessions: signed with their own key, 30 days, ended by "Sign out", and ALL end when the password changes.
  *  - "Create the admin account" only works while none exists AND only on the server computer (never through a dev
  *    tunnel / proxy).
  */
@@ -25,7 +25,7 @@ const jwt = require("jsonwebtoken");
 const Admin = require("../models/admin");
 
 const SCRYPT = { N: 32768, r: 8, p: 1, keylen: 64, maxmem: 64 * 1024 * 1024 };
-const SESSION_MINUTES = 120;
+const SESSION_MINUTES = 30 * 24 * 60;   // 30 days: the owner asked not to sign in again every 2 hours
 const MAX_FAILS = 5;
 const LOCK_MS = 15 * 60 * 1000;
 const MAX_LOCK_MS = 24 * 60 * 60 * 1000;

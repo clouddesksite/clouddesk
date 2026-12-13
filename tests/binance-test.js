@@ -26,14 +26,21 @@ async function req(method, p, { user, body } = {}) {
 // stand-in for Binance: checks the signature like Binance does, returns the owner's Pay history
 const SECRET = "test-secret-" + crypto.randomBytes(6).toString("hex");
 let history = [], calls = [], down = false;
-binance._setFetch(async (url, opts) => {
+let skew = 0;
+binance._setFetch(async (url, opts = {}) => {
   const u = new URL(url);
-  calls.push({ path: u.pathname, key: opts.headers["X-MBX-APIKEY"] });
+  if (u.pathname === "/api/v3/time") return { ok: true, status: 200, json: async () => ({ serverTime: Date.now() + skew }) };
+  calls.push({ path: u.pathname, key: (opts.headers || {})["X-MBX-APIKEY"] });
   if (down) throw new Error("connect ECONNREFUSED");
   const q = u.search.slice(1).replace(/&signature=.*$/, "");
   const ok = crypto.createHmac("sha256", SECRET).update(q).digest("hex") === u.searchParams.get("signature");
   if (!ok) return { ok: false, status: 400, json: async () => ({ code: -1022, msg: "Signature for this request is not valid." }) };
-  return { ok: true, status: 200, json: async () => ({ code: "000000", message: "success", success: true, data: history }) };
+  // a server clock that is off: Binance refuses timestamps more than recvWindow away from its own time
+  const ts = Number(u.searchParams.get("timestamp"));
+  if (Math.abs(ts - (Date.now() + skew)) > 10000) return { ok: false, status: 400, json: async () => ({ code: -1021, msg: "Timestamp for this request is outside of the recvWindow." }) };
+  const st = Number(u.searchParams.get("startTime")) || 0, et = Number(u.searchParams.get("endTime")) || Infinity;
+  const page = history.filter(x => x.transactionTime >= st && x.transactionTime <= et).sort((x, y) => y.transactionTime - x.transactionTime).slice(0, 100);
+  return { ok: true, status: 200, json: async () => ({ code: "000000", message: "success", success: true, data: page }) };
 });
 const tx = (id, amount, currency = "USDT", ago = 60000) => ({ orderType: "C2C", transactionId: id, transactionTime: Date.now() - ago, amount: String(amount), currency, payerInfo: { name: "Payer " + id } });
 
@@ -66,7 +73,7 @@ const plan = async id => sub.planOfDoc(await User.findOne({ _id: id }).lean());
   check("paid in BNB -> WRONG_CURRENCY", r.status === 409 && r.body.code === "WRONG_CURRENCY", r);
   r = await req("POST", "/api/subscription/binance/verify", { user: A, body: { orderId: "380000000000000004" } });
   check("money SENT by the owner (negative) is not a payment -> NOT_RECEIVED", r.status === 409 && r.body.code === "NOT_RECEIVED", r);
-  check("the API key goes in the header and the call is the Pay history", calls.every(c => c.key === "test-key" && c.path === "/sapi/v1/pay/transactions"), calls);
+  check("the API key goes in the header and the call is the Pay history", calls.filter(c => c.path !== "/api/v3/time").every(c => c.key === "test-key" && c.path === "/sapi/v1/pay/transactions"), calls);
 
   r = await req("POST", "/api/subscription/binance/verify", { user: A, body: { orderId: " 3800 0000 0000 0000 01 " } });
   check("a real 1 USDT payment -> Premium at once", r.status === 200 && r.body.ok && await plan(A) === "premium", r);
@@ -92,6 +99,19 @@ const plan = async id => sub.planOfDoc(await User.findOne({ _id: id }).lean());
   history = [tx("380000000000000077", 1, "USDT", 8 * 86400000)];
   r = await req("POST", "/api/subscription/binance/verify", { user: B, body: { orderId: "380000000000000077" } });
   check("a payment older than 7 days is not accepted", r.status !== 200, r);
+
+  // 250 newer payments in front of the one being looked up: found on the 3rd page
+  history = Array.from({ length: 250 }, (_, i) => tx("5100000000" + String(i).padStart(4, "0"), 1, "USDT", 1000 + i * 1000));
+  history.push(tx("380000000000000066", 1, "USDT", 3600000));
+  r = await req("POST", "/api/subscription/binance/verify", { user: B, body: { orderId: "380000000000000066" } });
+  check("more than 100 newer payments: the older one is still found (pages)", r.status === 200 && r.body.ok && await plan(B) === "premium", r);
+
+  // server clock 60 s behind Binance: the first call is refused (-1021), the clock is synced, the retry works
+  skew = 60000;
+  history = [tx("380000000000000055", 1)];
+  r = await req("POST", "/api/subscription/binance/verify", { user: B, body: { orderId: "380000000000000055" } });
+  check("server clock off by 60 s: synced with Binance and accepted", r.status === 200 && r.body.ok, r);
+  skew = 0;
 
   down = true;
   r = await req("POST", "/api/subscription/binance/verify", { user: B, body: { orderId: "380000000000000088" } });

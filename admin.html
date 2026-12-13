@@ -9,15 +9,15 @@
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#AE5A47">
 <link rel="apple-touch-icon" href="img/icon-192.png">
-<link rel="stylesheet" href="css/styles.css?v=2.5.5">
+<link rel="stylesheet" href="css/styles.css?v=2.5.6">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
-<link rel="stylesheet" href="css/theme.css?v=2.5.5">
-<link rel="stylesheet" href="css/pages.css?v=2.5.5">
-<script src="js/ux.js?v=2.5.5" defer></script>
-<script src="js/pwa.js?v=2.5.5" defer></script>
-<script src="js/theme-init.js?v=2.5.5"></script>
+<link rel="stylesheet" href="css/theme.css?v=2.5.6">
+<link rel="stylesheet" href="css/pages.css?v=2.5.6">
+<script src="js/ux.js?v=2.5.6" defer></script>
+<script src="js/pwa.js?v=2.5.6" defer></script>
+<script src="js/theme-init.js?v=2.5.6"></script>
 </head>
 <body class="admin-body">
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
@@ -183,14 +183,14 @@
     <div class="admin-toolbar">
       <label class="admin-search"><span class="sr-only">Search users</span><svg class="ic"><use href="#i-search"/></svg><input id="adminSearch" type="search" placeholder="Search name, email, IP, computer…" autocomplete="off"></label>
       <div class="admin-filters" role="group" aria-label="Filter users">
-        <button type="button" data-filter="all" aria-pressed="true">All</button><button type="button" data-filter="online" aria-pressed="false">Online</button><button type="button" data-filter="desktop" aria-pressed="false">Desktop app</button><button type="button" data-filter="chrome" aria-pressed="false">Chrome</button>
+        <button type="button" data-filter="all" aria-pressed="true">All</button><button type="button" data-filter="online" aria-pressed="false">Online</button><button type="button" data-filter="desktop" aria-pressed="false">Desktop app</button><button type="button" data-filter="chrome" aria-pressed="false">Chrome</button><button type="button" data-filter="premium" aria-pressed="false">Premium</button><button type="button" data-filter="basic" aria-pressed="false">Basic (free)</button>
       </div>
       <label class="row small muted">Sort <select id="adminSort" aria-label="Sort users"><option value="seen-desc">Last seen: newest</option><option value="seen-asc">Last seen: oldest</option><option value="name">Name A–Z</option></select></label>
       <span class="small muted" id="adminCount"></span>
     </div>
     <div class="admin-table-wrap">
       <table class="admin-table" id="adminTable">
-        <thead><tr><th>User</th><th>Status</th><th>Client</th><th>IP address</th><th>City / country</th><th>MAC address</th><th>Computer</th><th>Meeting</th><th>Last seen</th></tr></thead>
+        <thead><tr><th>User</th><th>Status</th><th>Plan</th><th>Client</th><th>IP address</th><th>City / country</th><th>MAC address</th><th>Computer</th><th>Meeting</th><th>Last seen</th></tr></thead>
         <tbody id="adminRows"><tr><td colspan="9"><div class="empty-state"><span class="skeleton" style="width:220px;height:14px"></span><span class="skeleton" style="width:160px;height:14px"></span></div></td></tr></tbody>
       </table>
     </div>
@@ -355,9 +355,9 @@
   </div>
 </div>
 
-<script src="js/consent.js?v=2.5.5"></script>
-<script src="js/admin.js?v=2.5.5"></script>
-<script src="js/admin-monitor.js?v=2.5.5"></script>
-<script src="js/admin-payments.js?v=2.5.5"></script>
+<script src="js/consent.js?v=2.5.6"></script>
+<script src="js/admin.js?v=2.5.6"></script>
+<script src="js/admin-monitor.js?v=2.5.6"></script>
+<script src="js/admin-payments.js?v=2.5.6"></script>
 </body>
 </html>

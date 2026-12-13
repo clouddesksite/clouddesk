@@ -2,7 +2,7 @@
    The admin account is separate from user accounts: its own username + password (POST /api/admin/login), never a
    user login. First start: "Create the admin account" (only on the server computer). Forgotten password: a code to the
    admin email, or a new password directly on the server computer. The admin session token is kept only in this tab
-   (sessionStorage) and ends after 2 hours, with "Sign out", or when the password changes. Refreshes every 8 seconds. */
+   (localStorage, so closing the tab keeps it) and ends after 30 days, with "Sign out", or when the password changes. Refreshes every 8 seconds. */
 (() => {
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -54,8 +54,8 @@
   /* ---------- session + API ---------- */
   const KEY = "clouddesk-admin-token";
   let mem = "";
-  const adminToken = () => { try { return sessionStorage.getItem(KEY) || mem; } catch { return mem; } };
-  const setAdminToken = t => { mem = t || ""; try { t ? sessionStorage.setItem(KEY, t) : sessionStorage.removeItem(KEY); } catch {} };
+  const adminToken = () => { try { return localStorage.getItem(KEY) || sessionStorage.getItem(KEY) || mem; } catch { return mem; } };
+  const setAdminToken = t => { mem = t || ""; try { sessionStorage.removeItem(KEY); t ? localStorage.setItem(KEY, t) : localStorage.removeItem(KEY); } catch {} };
 
   // the CloudDesk login of this browser: the server lets only the two admin accounts use this page
   const userLoginToken = () => { try { return sessionStorage.getItem("clouddesk-token") || localStorage.getItem("clouddesk-token") || ""; } catch { return ""; } };
@@ -95,8 +95,10 @@
       if (state.filter === "online" && !u.online) return false;
       if (state.filter === "desktop" && !clients.includes("Desktop app")) return false;
       if (state.filter === "chrome" && !clients.includes("Chrome")) return false;
+      if (state.filter === "premium" && u.plan !== "premium") return false;
+      if (state.filter === "basic" && u.plan === "premium") return false;
       if (!q) return true;
-      return [u.name, u.email, u.ip, u.computerName, u.mac, u.city, u.country, u.meetingCode].some(v => String(v || "").toLowerCase().includes(q));
+      return [u.name, u.email, u.ip, u.computerName, u.mac, u.city, u.country, u.meetingCode, u.plan].some(v => String(v || "").toLowerCase().includes(q));
     });
     const t = u => (u.lastSeenAt ? new Date(u.lastSeenAt).getTime() : 0);
     if (state.sort === "name") list.sort((a, b) => String(a.name).localeCompare(String(b.name)));
@@ -105,12 +107,23 @@
     return list;
   }
 
+  // Premium (with days left and end date) or Basic; the two admin accounts are not limited at all
+  function planCell(u) {
+    if (u.planAdmin) return '<span class="pill">Admin</span>';
+    if (u.plan === "premium") {
+      const d = u.daysLeft, end = u.premiumUntil ? new Date(u.premiumUntil).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "";
+      return `<span class="pill live">Premium</span><br><small class="muted">${d} day${d === 1 ? "" : "s"} left · until ${esc(end)}</small>`;
+    }
+    return u.planStatus === "expired" || u.planStatus === "cancelled" ? `<span class="muted">Basic</span><br><small class="muted">Premium ${esc(u.planStatus)}</small>` : '<span class="muted">Basic</span>';
+  }
+
   function row(u) {
     const clients = u.online && (u.clients || []).length ? u.clients.map(badge).join("") : (u.lastClient ? `<span class="muted small">${esc(lastClientLabel(u.lastClient))} (last)</span>` : dash);
     const mac = u.mac ? `<span class="mono">${esc(u.mac)}</span>` : (u.online && !(u.clients || []).includes("Desktop app") ? '<span class="admin-dash" title="Browsers cannot read MAC addresses">— (browser)</span>' : dash);
     return `<tr data-id="${esc(u.id)}"${u.id === state.selected ? ' class="selected"' : ""}>
       <td><div class="admin-user"><span class="avatar">${esc(initials(u.name))}</span><div><b>${esc(u.name || "—")}${u.suspended ? ' <span class="pill danger-pill">Suspended</span>' : ""}${u.role === "restricted" ? ' <span class="pill scheduled">Restricted</span>' : ""}</b><small>${esc(u.email)}</small></div></div></td>
       <td><span class="admin-status ${u.online ? "" : "off"}"><span class="status-dot ${u.online ? "on" : ""}"></span>${u.online ? "Online" : "Offline"}</span>${u.connections > 1 ? ` <span class="pill">${u.connections} open</span>` : ""}</td>
+      <td>${planCell(u)}</td>
       <td><div class="admin-clients">${clients}</div></td>
       <td>${u.ip ? `<span class="mono">${esc(u.ip)}</span>` : dash}</td>
       <td>${place(u) ? esc(place(u)) + srcTag(u.locSource) : dash}</td>
@@ -125,7 +138,7 @@
     const list = visibleUsers();
     $("#adminCount").textContent = `${list.length} of ${state.users.length} users`;
     $("#adminRows").innerHTML = list.length ? list.map(row).join("")
-      : `<tr><td colspan="9"><div class="empty-state admin-empty"><svg class="ic"><use href="#i-users"/></svg><b>${state.users.length ? "No users match" : "No users yet"}</b><span>${state.users.length ? "Change the search or the filter." : "Accounts appear here after they sign up."}</span></div></td></tr>`;
+      : `<tr><td colspan="10"><div class="empty-state admin-empty"><svg class="ic"><use href="#i-users"/></svg><b>${state.users.length ? "No users match" : "No users yet"}</b><span>${state.users.length ? "Change the search or the filter." : "Accounts appear here after they sign up."}</span></div></td></tr>`;
   }
 
   async function load() {
@@ -303,7 +316,10 @@
     clearTimeout(expiryTimer);
     let exp = b.expiresAt ? new Date(b.expiresAt).getTime() : 0;
     if (!exp) { try { exp = JSON.parse(atob(adminToken().split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).exp * 1000; } catch {} }
-    if (exp) expiryTimer = setTimeout(() => signedOut("Your admin session has ended. Please sign in again."), Math.max(0, exp - Date.now()));
+    // setTimeout cannot wait longer than ~24.8 days: a later end is checked again then
+    const MAX_WAIT = 2147483000;
+    const arm = () => { const left = exp - Date.now(); expiryTimer = left > MAX_WAIT ? setTimeout(arm, MAX_WAIT) : setTimeout(() => signedOut("Your admin session has ended. Please sign in again."), Math.max(0, left)); };
+    if (exp) arm();
   }
 
   $$("[data-go]").forEach(b => b.addEventListener("click", async () => {

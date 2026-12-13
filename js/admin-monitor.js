@@ -1,6 +1,6 @@
 /* CloudDesk 2.3.0 - admin console sections (admin.html, next to js/admin.js which handles sign-in and users):
    Dashboard Overview (extra counters), Live Meeting Monitoring, System Data & Security, Audit Logs (Meeting Recordings removed in 2.4.0).
-   Uses the same admin session (sessionStorage "clouddesk-admin-token"). Every action is checked again by the server
+   Uses the same admin session (localStorage "clouddesk-admin-token"). Every action is checked again by the server
    (admin session + role permission); this page only hides what the role cannot use.
 
    Live monitoring: "Request live view" asks every participant of the meeting. When ALL allowed, this page opens one
@@ -16,7 +16,7 @@
   const when = t => (t ? new Date(t).toLocaleString() : "—");
   const dur = s => { s = Math.max(0, Math.round(s || 0)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return h ? `${h}:${String(m).padStart(2, "0")}:${String(x).padStart(2, "0")}` : `${m}:${String(x).padStart(2, "0")}`; };
   const size = b => (b >= 1073741824 ? (b / 1073741824).toFixed(2) + " GB" : b >= 1048576 ? (b / 1048576).toFixed(1) + " MB" : b >= 1024 ? Math.round(b / 1024) + " KB" : (b || 0) + " B");
-  const token = () => { try { return sessionStorage.getItem("clouddesk-admin-token") || ""; } catch { return ""; } };
+  const token = () => { try { return localStorage.getItem("clouddesk-admin-token") || sessionStorage.getItem("clouddesk-admin-token") || ""; } catch { return ""; } };
   const userAuth = () => { try { const t = sessionStorage.getItem("clouddesk-token") || localStorage.getItem("clouddesk-token") || ""; return t ? { Authorization: "Bearer " + t } : {}; } catch { return {}; } };   // the admin account's CloudDesk login (checked by the server)
 
   function toast(text, kind) {

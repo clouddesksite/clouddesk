@@ -15,7 +15,7 @@
   const day = t => (t ? new Date(t).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) : "—");
   const amt = (p, n) => (p.currency === "USDT" ? "USDT " + n : pkr(n));
   const pkr = n => (n == null ? "—" : "PKR " + Number(n).toLocaleString("en-PK", { maximumFractionDigits: 2 }));
-  const token = () => { try { return sessionStorage.getItem("clouddesk-admin-token") || ""; } catch { return ""; } };
+  const token = () => { try { return localStorage.getItem("clouddesk-admin-token") || sessionStorage.getItem("clouddesk-admin-token") || ""; } catch { return ""; } };
   const userAuth = () => { try { const t = sessionStorage.getItem("clouddesk-token") || localStorage.getItem("clouddesk-token") || ""; return t ? { Authorization: "Bearer " + t } : {}; } catch { return {}; } };   // the admin account's CloudDesk login (checked by the server)
   const STATUS = { pending: ["Pending verification", "scheduled"], approved: ["Verified", "live"], rejected: ["Rejected", "danger-pill"] };
   function toast(text, kind) {
@@ -97,7 +97,7 @@
     const list = b.subscribers || [];
     panel.innerHTML = list.length ? list.map(u => `<article class="billing-item" data-sub="${esc(u.id)}">
       <header><span class="pill ${u.plan === "premium" ? "live" : "ended"}">${u.plan === "premium" ? "Premium" : "Basic (" + esc(u.status) + ")"}</span><b>${esc(u.name || "")}</b><span class="muted small">${esc(u.email || "")}</span></header>
-      <dl><div><dt>Premium since</dt><dd>${esc(day(u.premiumSince))}</dd></div><div><dt>${u.plan === "premium" ? "Active until" : "Ended"}</dt><dd>${esc(day(u.premiumUntil))}</dd></div><div><dt>Account ID</dt><dd class="mono">${esc(u.id)}</dd></div></dl>
+      <dl><div><dt>Premium since</dt><dd>${esc(day(u.premiumSince))}</dd></div><div><dt>${u.plan === "premium" ? "Active until" : "Ended"}</dt><dd>${esc(day(u.premiumUntil))}</dd></div>${u.plan === "premium" ? `<div><dt>Days left</dt><dd><b>${esc(Math.max(0, Math.ceil((new Date(u.premiumUntil) - Date.now()) / 86400000)))}</b></dd></div>` : ""}<div><dt>Account ID</dt><dd class="mono">${esc(u.id)}</dd></div></dl>
       ${u.plan === "premium" && can("payments.manage") ? '<div class="billing-actions"><textarea class="input" data-note maxlength="500" placeholder="Reason (required)" aria-label="Reason for cancelling"></textarea><button type="button" class="btn btn-outline btn-sm" data-pact="cancel">Cancel Premium now</button></div>' : ""}
     </article>`).join("") : empty("No Premium accounts yet", "Accounts appear here after their first approved payment.");
   }

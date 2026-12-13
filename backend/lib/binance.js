@@ -36,21 +36,49 @@ function _setFetch(f) { fetchImpl = f || ((...a) => fetch(...a)); }
 
 class BinanceError extends Error { constructor(msg, code) { super(msg); this.code = code; } }
 
-// received Pay transactions in [startTime, now] (newest first, at most 100 per call)
-async function payTransactions(startTime) {
+// Binance refuses a request whose timestamp is off by more than recvWindow (code -1021). If the server clock is off,
+// the difference to Binance's clock is measured once and used from then on.
+let clockOffset = 0;
+async function syncClock(base) {
+  try {
+    const r = await fetchImpl(`${base}/api/v3/time`, { signal: AbortSignal.timeout(10000) });
+    const b = await r.json();
+    if (b && Number.isFinite(b.serverTime)) clockOffset = b.serverTime - Date.now();
+  } catch { /* keep the old offset */ }
+}
+
+// one page: received Pay transactions in [startTime, endTime] (newest first, at most 100)
+async function payPage(startTime, endTime, retried) {
   const c = config();
   if (!configured()) throw new BinanceError("Binance is not configured", "NOT_CONFIGURED");
-  const q = new URLSearchParams({ startTime: String(startTime), limit: "100", recvWindow: "10000", timestamp: String(Date.now()) }).toString();
+  const params = { startTime: String(startTime), limit: "100", recvWindow: "10000", timestamp: String(Date.now() + clockOffset) };
+  if (endTime) params.endTime = String(endTime);
+  const q = new URLSearchParams(params).toString();
   const sig = crypto.createHmac("sha256", c.secret).update(q).digest("hex");
   let r;
   try {
     r = await fetchImpl(`${c.base}/sapi/v1/pay/transactions?${q}&signature=${sig}`, { headers: { "X-MBX-APIKEY": c.key }, signal: AbortSignal.timeout(15000) });
   } catch (err) { throw new BinanceError("Binance could not be reached: " + err.message, "UNREACHABLE"); }
   const body = await r.json().catch(() => ({}));
+  if (body.code === -1021 && !retried) { await syncClock(c.base); return payPage(startTime, endTime, true); }
   if (!r.ok || (body.code && body.code !== "000000" && body.success !== true)) {
     throw new BinanceError(`Binance answered ${r.status}: ${body.msg || body.message || "error"}`, r.status === 451 ? "REGION_BLOCKED" : "API_ERROR");
   }
   return Array.isArray(body.data) ? body.data : [];
+}
+
+// look through the history page by page (newest first) until `match` finds the transaction (at most 10 pages)
+async function searchTransactions(startTime, match) {
+  let endTime = 0;
+  for (let page = 0; page < 10; page++) {
+    const list = await payPage(startTime, endTime);
+    const hit = list.find(match);
+    if (hit || list.length < 100) return hit || null;
+    const oldest = Math.min(...list.map(x => Number(x.transactionTime) || Infinity));
+    if (!Number.isFinite(oldest) || oldest <= startTime) return null;
+    endTime = oldest - 1;
+  }
+  return null;
 }
 
 /*
@@ -62,8 +90,7 @@ async function payTransactions(startTime) {
 async function findPayment(orderId, { priceUsdt }) {
   const id = normOrderId(orderId);
   const since = Date.now() - LOOKBACK_MS;
-  const list = await payTransactions(since);
-  const t = list.find(x => String(x.transactionId || "") === id || String(x.orderId || "") === id);
+  const t = await searchTransactions(since, x => String(x.transactionId || "") === id || String(x.orderId || "") === id);
   if (!t) return { ok: false, code: "NOT_FOUND" };
   const amount = Number(t.amount);
   const currency = String(t.currency || "").toUpperCase();

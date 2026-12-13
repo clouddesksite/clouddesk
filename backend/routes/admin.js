@@ -29,6 +29,7 @@ const mailer = require("../lib/mailer");
 const { clientIp } = require("../lib/client-info");
 const audit = require("../lib/audit");                       // 2.3.0 audit log
 const { requirePerm } = require("../lib/admin-roles");       // 2.3.0 role-based permissions
+const sub = require("../lib/subscription");                  // plan + Premium days left in the user list
 
 const router = express.Router();
 const pause = ms => new Promise(r => setTimeout(r, ms));
@@ -250,8 +251,16 @@ function userView(u, open) {
     meetingCode: meeting ? meeting.meetingCode : "",
     connections: live.length,
     lastSeenAt: (live[0] && live[0].lastSeenAt) || u.lastSeenAt || null,
-    createdAt: u.createdAt || null
+    createdAt: u.createdAt || null,
+    ...planView(u)
   };
+}
+// premium | basic, status (active / expired / cancelled / none), end date and whole days left (server clock)
+function planView(u) {
+  const plan = sub.planOfDoc(u);
+  const until = u.premiumUntil ? new Date(u.premiumUntil) : null;
+  const daysLeft = plan === "premium" && until ? Math.max(0, Math.ceil((until - Date.now()) / 86400000)) : null;
+  return { plan, planStatus: sub.statusOfDoc(u), premiumUntil: until, daysLeft, planAdmin: sub.isAdmin(u) };
 }
 
 router.get("/users", requirePerm("users.view"), async (req, res) => {
