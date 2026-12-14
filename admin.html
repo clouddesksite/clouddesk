@@ -9,15 +9,15 @@
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#AE5A47">
 <link rel="apple-touch-icon" href="img/icon-192.png">
-<link rel="stylesheet" href="css/styles.css?v=2.5.7">
+<link rel="stylesheet" href="css/styles.css?v=2.5.8">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
-<link rel="stylesheet" href="css/theme.css?v=2.5.7">
-<link rel="stylesheet" href="css/pages.css?v=2.5.7">
-<script src="js/ux.js?v=2.5.7" defer></script>
-<script src="js/pwa.js?v=2.5.7" defer></script>
-<script src="js/theme-init.js?v=2.5.7"></script>
+<link rel="stylesheet" href="css/theme.css?v=2.5.8">
+<link rel="stylesheet" href="css/pages.css?v=2.5.8">
+<script src="js/ux.js?v=2.5.8" defer></script>
+<script src="js/pwa.js?v=2.5.8" defer></script>
+<script src="js/theme-init.js?v=2.5.8"></script>
 </head>
 <body class="admin-body">
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
@@ -344,6 +344,17 @@
   </div>
 </div>
 
+<!-- reset meeting limit -->
+<div class="modal" id="resetModal" hidden>
+  <div class="modal-box card admin-modal" role="dialog" aria-modal="true" aria-labelledby="resetTitle">
+    <h3 id="resetTitle">Reset meeting limit?</h3>
+    <p class="muted" id="resetText"></p>
+    <div class="field"><label for="resetReason">Reason (required)</label><input id="resetReason" type="text" autocomplete="off" maxlength="200" placeholder="e.g. Free extra meetings for a test"></div>
+    <p class="form-msg" id="resetMsg" role="alert" hidden></p>
+    <div class="row end"><button class="btn btn-outline" type="button" data-close-modal>Cancel</button><button class="btn btn-primary" type="button" id="resetOk" disabled>Reset limit</button></div>
+  </div>
+</div>
+
 <!-- delete confirmation -->
 <div class="modal" id="deleteModal" hidden>
   <div class="modal-box card admin-modal" role="dialog" aria-modal="true" aria-labelledby="deleteTitle">
@@ -355,9 +366,9 @@
   </div>
 </div>
 
-<script src="js/consent.js?v=2.5.7"></script>
-<script src="js/admin.js?v=2.5.7"></script>
-<script src="js/admin-monitor.js?v=2.5.7"></script>
-<script src="js/admin-payments.js?v=2.5.7"></script>
+<script src="js/consent.js?v=2.5.8"></script>
+<script src="js/admin.js?v=2.5.8"></script>
+<script src="js/admin-monitor.js?v=2.5.8"></script>
+<script src="js/admin-payments.js?v=2.5.8"></script>
 </body>
 </html>

@@ -257,6 +257,23 @@ const PNG = Buffer.from("89504e470d0a1a0a0000000d4948445200000001000000010806000
   let pj = 0;
   for (let i = 1; i <= 8; i++) if ((await join("QUOTA" + i, QP, "qp" + i, "Quota Premium")).status === 200) pj++;
   check("Premium: no meeting limit (8 different meetings joined)", pj === 8, pj);
+  // admin: reset a Basic account's meeting limit
+  r = await req("GET", "/api/admin/users/" + Q, { admin: ADMIN });
+  check("admin user details show meetings used 3 of 3", r.body.user && r.body.user.meetingsUsed === 3 && r.body.user.meetingsLimit === 3, r.body.user);
+  check("reset meetings: no admin session -> 401", (await req("POST", "/api/admin/users/" + Q + "/reset-meetings", { body: { reason: "test reset" } })).status === 401);
+  check("reset meetings: a normal user login is refused", [401, 403].includes((await req("POST", "/api/admin/users/" + Q + "/reset-meetings", { user: U.a, admin: ADMIN, body: { reason: "test reset" } })).status));
+  r = await req("POST", "/api/admin/users/" + Q + "/reset-meetings", { admin: ADMIN, body: { reason: "" } });
+  check("reset meetings: a reason is required (400)", r.status === 400 && r.body.code === "REASON_REQUIRED", r);
+  r = await req("POST", "/api/admin/users/" + QP + "/reset-meetings", { admin: ADMIN, body: { reason: "test reset" } });
+  check("reset meetings: refused for Premium (no limit)", r.status === 400 && r.body.code === "NO_LIMIT", r);
+  r = await req("POST", "/api/admin/users/" + Q + "/reset-meetings", { admin: ADMIN, body: { reason: "test reset" } });
+  check("reset meetings: OK, 3 used before, 0 now", r.status === 200 && r.body.usedBefore === 3 && r.body.used === 0, r);
+  check("/me now reports 0 of 3 meetings used", (await req("GET", "/api/subscription/me", { user: Q })).body.meetings.used === 0);
+  r = await join("QUOTA4", Q, "q4r", "Quota User");
+  check("after the reset the 4th meeting can be joined", r.status === 200, r);
+  for (const c of ["QUOTA5", "QUOTA6"]) await join(c, Q, "r" + c, "Quota User");
+  check("...and the limit applies again after 3 new meetings", (await join("QUOTA7", Q, "q7r", "Quota User")).status === 403);
+
   // the user becomes Premium after an approved payment -> the 4th meeting opens
   Object.assign(harness.userStore.find(u => u._id === Q), { subscriptionStatus: "active", premiumSince: new Date(), premiumUntil: new Date(Date.now() + 20 * 86400000) });
   sub.forget(Q);

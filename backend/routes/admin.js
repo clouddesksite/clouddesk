@@ -260,7 +260,10 @@ function planView(u) {
   const plan = sub.planOfDoc(u);
   const until = u.premiumUntil ? new Date(u.premiumUntil) : null;
   const daysLeft = plan === "premium" && until ? Math.max(0, Math.ceil((until - Date.now()) / 86400000)) : null;
-  return { plan, planStatus: sub.statusOfDoc(u), premiumUntil: until, daysLeft, planAdmin: sub.isAdmin(u) };
+  const used = Array.isArray(u.meetingAccessCodes) ? u.meetingAccessCodes.length : 0;
+  const limited = plan !== "premium" && !sub.isAdmin(u);
+  return { plan, planStatus: sub.statusOfDoc(u), premiumUntil: until, daysLeft, planAdmin: sub.isAdmin(u),
+    meetingsUsed: used, meetingsLimit: limited ? sub.BASIC_MEETING_ACCESS : null };
 }
 
 router.get("/users", requirePerm("users.view"), async (req, res) => {
@@ -294,6 +297,27 @@ router.get("/users/:id", requirePerm("users.view"), async (req, res) => {
   } catch (err) {
     console.error("[admin] user:", err.message);
     res.status(500).json({ message: "Could not load this user" });
+  }
+});
+
+// Reset a Basic account's meeting limit: the meetings it has used are forgotten, so it can join
+// BASIC_MEETING_ACCESS new meetings again. A reason is required and the reset is written to the audit log.
+router.post("/users/:id/reset-meetings", requirePerm("users.manage"), async (req, res) => {
+  try {
+    const id = String(req.params.id);
+    if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) return res.status(400).json({ message: "Invalid user" });
+    const reason = String((req.body || {}).reason || "").replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, 200);
+    if (reason.length < 3) return res.status(400).json({ code: "REASON_REQUIRED", message: "Please write a short reason for this reset." });
+    const user = await User.findOne({ _id: id });
+    if (!user) return res.status(404).json({ message: "User not found" });
+    if (sub.planOfDoc(user) === "premium" || sub.isAdmin(user)) return res.status(400).json({ code: "NO_LIMIT", message: "This account has no meeting limit, so there is nothing to reset." });
+    const before = Array.isArray(user.meetingAccessCodes) ? user.meetingAccessCodes.length : 0;
+    await User.updateOne({ _id: id }, { $set: { meetingAccessCodes: [] } });
+    audit.log({ action: "user.meeting_limit_reset", req, actor: audit.adminActor(req), target: { type: "user", id }, details: { email: user.email, reason, usedBefore: before } });
+    res.json({ ok: true, usedBefore: before, used: 0, limit: sub.BASIC_MEETING_ACCESS });
+  } catch (err) {
+    console.error("[admin] reset meetings:", err.message);
+    res.status(500).json({ message: "Could not reset the meeting limit" });
   }
 });
 

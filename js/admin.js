@@ -203,7 +203,9 @@
           <div><span>City / country</span><b>${place(u) ? esc(place(u)) + srcTag(u.locSource) : "—"}</b></div>
           <div><span>MAC address</span><b class="mono">${esc(u.mac || "—")}</b></div>
           <div><span>Computer</span><b>${esc(u.computerName || "—")}</b></div>
+          <div><span>Meetings used</span><b>${u.meetingsLimit ? `${Number(u.meetingsUsed) || 0} of ${u.meetingsLimit}` : "No limit (" + (u.planAdmin ? "admin" : "Premium") + ")"}</b></div>
         </div>
+        ${u.meetingsLimit ? `<div class="row mt"><button class="btn btn-outline btn-sm" type="button" data-reset-meetings="${esc(u.id)}" ${u.meetingsUsed ? "" : "disabled"}>Reset meeting limit</button><span class="muted small">${u.meetingsUsed ? "Lets this account join " + u.meetingsLimit + " new meetings again." : "Nothing used yet."}</span></div>` : ""}
         <h4 class="admin-section-title">Current connections (${open.length})</h4>
         <div class="conn-list">${open.length ? open.map(connCard).join("") : '<p class="muted small">No open CloudDesk page right now.</p>'}</div>
         <h4 class="admin-section-title mt">History (${past.length})</h4>
@@ -428,6 +430,32 @@
     closeModals();
     toast("Account settings saved.", "success");
   }); });
+
+  /* ---------- reset a Basic account's meeting limit ---------- */
+  $("#adminPanelBody").addEventListener("click", e => {
+    const btn = e.target.closest("[data-reset-meetings]");
+    if (!btn) return;
+    const u = state.users.find(x => x.id === btn.dataset.resetMeetings) || {};
+    $("#resetText").textContent = `${u.name || "This user"} (${u.email || ""}) has used ${Number(u.meetingsUsed) || 0} of ${u.meetingsLimit || 3} meetings. After the reset the count starts again from 0. The reset and your reason are saved in the audit log.`;
+    $("#resetReason").value = ""; $("#resetOk").disabled = true; msg("resetMsg", "");
+    $("#resetOk").dataset.id = btn.dataset.resetMeetings;
+    openModal("resetModal");
+  });
+  $("#resetReason").addEventListener("input", e => { $("#resetOk").disabled = e.target.value.trim().length < 3; });
+  $("#resetOk").addEventListener("click", async () => {
+    const id = $("#resetOk").dataset.id, btn = $("#resetOk");
+    btn.disabled = true;
+    try {
+      await api("/api/admin/users/" + encodeURIComponent(id) + "/reset-meetings", "POST", { reason: $("#resetReason").value.trim() });
+      closeModals();
+      toast("Meeting limit reset.", "success");
+      load();
+      if (state.selected === id) loadDetail(id, false);
+    } catch (err) {
+      if (err.status === 401) return signedOut("Your admin session has ended. Please sign in again.");
+      msg("resetMsg", err.message || "Could not reset the meeting limit."); btn.disabled = false;
+    }
+  });
 
   /* ---------- delete a user ---------- */
   $("#adminDeleteBtn").addEventListener("click", () => {
