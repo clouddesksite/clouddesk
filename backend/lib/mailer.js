@@ -87,12 +87,12 @@ function explain(err) {
     return { log: "Sending failed: " + String(err && err.message || err).slice(0, 200), visitor: "The verification email could not be sent. Please try again in a moment.", code: "MAIL_SEND_FAILED" };
 }
 
-async function send({ to, subject, text, html, replyTo }) {
+async function send({ to, subject, text, html, replyTo, attachments }) {
     let config;
     try {
         const t = getTransport();
         config = t.config;
-        const info = await t.transport.sendMail({ from: config.from, to, subject, text, html, replyTo });
+        const info = await t.transport.sendMail({ from: config.from, to, subject, text, html, replyTo, ...(attachments && attachments.length ? { attachments } : {}) });
         status.ok = true; status.problem = ""; status.checkedAt = Date.now();
         return info;
     } catch (err) {

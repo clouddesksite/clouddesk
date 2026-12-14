@@ -331,14 +331,36 @@ router.post("/reset-password", async (req, res) => {
 
 
 /* =====================================================
-   CONTACT US -> official inbox   POST /api/auth/contact   { name, email, message }
+   CONTACT US -> official inbox   POST /api/auth/contact   { name, email, message, screenshots? }
+   screenshots: up to 3 pictures [{ data: base64 or data URL }], PNG / JPEG / WebP, 1.5 MB each,
+   sent to the inbox as email attachments (not stored on the server)
 ===================================================== */
+const MAX_CONTACT_SHOTS = 3, MAX_CONTACT_SHOT = 1.5 * 1024 * 1024;
+// picture type from its first bytes (the type the browser claims is not trusted)
+function imageType(buf) {
+    if (buf.length > 8 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) return "image/png";
+    if (buf.length > 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return "image/jpeg";
+    if (buf.length > 12 && buf.toString("ascii", 0, 4) === "RIFF" && buf.toString("ascii", 8, 12) === "WEBP") return "image/webp";
+    return "";
+}
 router.post("/contact", async (req, res) => {
     try {
         const name = oneLine(req.body?.name).slice(0, 100);
         const email = oneLine(req.body?.email).slice(0, 200);
         const message = String(req.body?.message || "").trim().slice(0, 5000);
         if (!name || !isEmail(email) || message.length < 10) return res.status(400).json({ message: "Please fill in your name, a valid email and a message." });
+        const shots = req.body?.screenshots == null ? [] : req.body.screenshots;
+        if (!Array.isArray(shots) || shots.length > MAX_CONTACT_SHOTS) return res.status(400).json({ message: `You can attach up to ${MAX_CONTACT_SHOTS} screenshots.`, code: "TOO_MANY_SCREENSHOTS" });
+        const attachments = [];
+        for (const s of shots) {
+            const data = s && typeof s.data === "string" ? s.data.replace(/^data:[^,]*,/, "") : "";
+            if (!data || !/^[A-Za-z0-9+/=\s]+$/.test(data)) return res.status(400).json({ message: "A screenshot could not be read. Please choose it again.", code: "BAD_SCREENSHOT" });
+            const buf = Buffer.from(data, "base64");
+            if (!buf.length || buf.length > MAX_CONTACT_SHOT) return res.status(413).json({ message: "Each screenshot must be smaller than 1.5 MB.", code: "SCREENSHOT_TOO_LARGE" });
+            const type = imageType(buf);
+            if (!type) return res.status(400).json({ message: "Screenshots must be PNG, JPEG or WebP pictures.", code: "BAD_SCREENSHOT" });
+            attachments.push({ filename: `screenshot-${attachments.length + 1}.${type.split("/")[1].replace("jpeg", "jpg")}`, content: buf, contentType: type });
+        }
         if (tooManyRequests("contact", req.ip, 5, 60 * 60 * 1000)) return res.status(429).json({ message: "Too many messages. Please try again later." });
         if (!mailer.isConfigured()) return res.status(503).json({ message: "Email is not set up on this server yet. Please contact the site owner another way." });
         const cfg = mailer.mailConfig();
@@ -348,12 +370,14 @@ router.post("/contact", async (req, res) => {
             to,
             replyTo: `"${name.replace(/"/g, "")}" <${email}>`,       // pressing Reply answers the visitor directly
             subject: `[CloudDesk Contact] New message from ${name}`,
-            text: `Name: ${name}\nEmail: ${email}\n\n${message}`,
+            text: `Name: ${name}\nEmail: ${email}\n\n${message}` + (attachments.length ? `\n\nScreenshots attached: ${attachments.length}` : ""),
+            attachments,
             html: `
                 <div style="font-family:Arial,sans-serif;max-width:560px">
                     <h3 style="margin:0 0 12px">New Contact Us message</h3>
                     <p><b>Name:</b> ${escapeHtml(name)}<br><b>Email:</b> ${escapeHtml(email)}</p>
                     <p style="white-space:pre-wrap;padding:12px;background:#f3f4f6;border-radius:8px">${escapeHtml(message)}</p>
+                    ${attachments.length ? `<p><b>Screenshots attached:</b> ${attachments.length}</p>` : ""}
                 </div>`
         });
         res.json({ ok: true });

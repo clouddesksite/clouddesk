@@ -190,7 +190,7 @@ CloudDesk.services = {
     return postJson("/api/auth/reset-password", data);
   },
 
-  sendContact(data) {                        // { name, email, message } -> goes to the official CloudDesk inbox
+  sendContact(data) {                        // { name, email, message, screenshots? } -> goes to the official CloudDesk inbox
     return postJson("/api/auth/contact", data);
   },
 
@@ -891,12 +891,56 @@ function storeSafeId() {
 
   /* ---------- CONTACT FORM ---------- */
 
+  // Contact Us screenshots: up to 3 pictures, each made smaller than 1.5 MB in the browser before sending
+  const CONTACT_SHOT_MAX = 3, CONTACT_SHOT_BYTES = 1.4 * 1024 * 1024, CONTACT_SHOT_TYPES = ["image/png", "image/jpeg", "image/webp"];
+  function contactShotsProblem(files) {
+    if (files.length > CONTACT_SHOT_MAX) return `You can attach up to ${CONTACT_SHOT_MAX} screenshots.`;
+    if (files.some(f => !CONTACT_SHOT_TYPES.includes(f.type))) return "Screenshots must be PNG, JPEG or WebP pictures.";
+    if (files.some(f => f.size > 25 * 1024 * 1024)) return "One of the pictures is too large.";
+    return "";
+  }
+  function showContactShots(files) {
+    const info = $("#cShotsInfo");
+    if (info) info.textContent = files.length ? files.map(f => f.name).join(", ") : "PNG, JPEG or WebP. Helpful if you had a problem in a meeting.";
+  }
+  const fileToDataUrl = file => new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result));
+    r.onerror = () => reject(r.error);
+    r.readAsDataURL(file);
+  });
+  async function readContactShot(file) {
+    if (file.size <= CONTACT_SHOT_BYTES) return { data: await fileToDataUrl(file) };
+    const img = new Image();                                   // too large: resize and send as JPEG
+    const url = URL.createObjectURL(file);
+    try {
+      await new Promise((resolve, reject) => { img.onload = resolve; img.onerror = reject; img.src = url; });
+      for (const [side, quality] of [[1920, 0.85], [1600, 0.75], [1280, 0.65], [1024, 0.6]]) {
+        const scale = Math.min(1, side / Math.max(img.naturalWidth, img.naturalHeight));
+        const c = document.createElement("canvas");
+        c.width = Math.round(img.naturalWidth * scale); c.height = Math.round(img.naturalHeight * scale);
+        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+        const data = c.toDataURL("image/jpeg", quality);
+        if (data.length * 0.75 <= CONTACT_SHOT_BYTES) return { data };
+      }
+      throw new Error("too large");
+    } finally { URL.revokeObjectURL(url); }
+  }
+  $("#cShots")?.addEventListener("change", e => {
+    const files = [...e.target.files];
+    setErr(e.target, contactShotsProblem(files));
+    showContactShots(files);
+  });
+
   $("#contactForm")?.addEventListener("submit", async e => {
     e.preventDefault();
 
     const n = $("#cName");
     const em = $("#cEmail");
     const m = $("#cMsg");
+    const shotInput = $("#cShots");
+    const shotFiles = shotInput ? [...shotInput.files] : [];
+    if (shotInput && !setErr(shotInput, contactShotsProblem(shotFiles))) return;
 
     if (
       ![
@@ -920,16 +964,21 @@ function storeSafeId() {
     }
 
     try {
-      await withLoading(e.submitter, () =>
-        api.sendContact({
+      await withLoading(e.submitter, async () => {
+        let screenshots;
+        try { screenshots = await Promise.all(shotFiles.map(readContactShot)); }
+        catch { throw new Error("A screenshot could not be read. Please choose it again."); }
+        return api.sendContact({
           name: n.value.trim(),
           email: em.value.trim(),
-          message: m.value.trim()
-        })
-      );
+          message: m.value.trim(),
+          ...(screenshots.length ? { screenshots } : {})
+        });
+      });
 
       toast("Message sent. We'll reply soon!", "success");
       e.target.reset();
+      showContactShots([]);
     } catch (err) {
       toast(err.message || "Could not send your message. Try again.", "error");
     }

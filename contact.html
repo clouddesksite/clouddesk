@@ -8,16 +8,16 @@
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#AE5A47">
 <link rel="apple-touch-icon" href="img/icon-192.png">
-<link rel="stylesheet" href="css/styles.css?v=2.5.9">
+<link rel="stylesheet" href="css/styles.css?v=2.6.0">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
-<link rel="stylesheet" href="css/theme.css?v=2.5.9">
-<link rel="stylesheet" href="css/pages.css?v=2.5.9">
-<script src="js/ux.js?v=2.5.9" defer></script>
-<script src="js/pwa.js?v=2.5.9" defer></script>
-<script src="js/trust.js?v=2.5.9" defer></script>
-<script src="js/theme-init.js?v=2.5.9"></script>
+<link rel="stylesheet" href="css/theme.css?v=2.6.0">
+<link rel="stylesheet" href="css/pages.css?v=2.6.0">
+<script src="js/ux.js?v=2.6.0" defer></script>
+<script src="js/pwa.js?v=2.6.0" defer></script>
+<script src="js/trust.js?v=2.6.0" defer></script>
+<script src="js/theme-init.js?v=2.6.0"></script>
 </head>
 <body data-auth="required">
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
@@ -67,6 +67,7 @@
     <div class="field"><label for="cName">Name</label><input id="cName" type="text" placeholder="Your name"><small class="err"></small></div>
     <div class="field mt"><label for="cEmail">Email</label><input id="cEmail" type="email" placeholder="you@example.com"><small class="err"></small></div>
     <div class="field mt"><label for="cMsg">Message</label><textarea id="cMsg" rows="6" placeholder="How can we help?"></textarea><small class="err"></small></div>
+    <div class="field mt"><label for="cShots">Screenshots <span class="muted small">(optional, up to 3)</span></label><input id="cShots" type="file" accept="image/png,image/jpeg,image/webp" multiple><small class="muted small" id="cShotsInfo">PNG, JPEG or WebP. Helpful if you had a problem in a meeting.</small><small class="err"></small></div>
     <button class="btn btn-primary mt" type="submit"><svg class="ic"><use href="#i-mail"/></svg> Send message</button>
   </form>
   <aside class="card">
@@ -112,7 +113,7 @@
     <div class="row end"><button class="btn btn-outline" data-modal-close>Cancel</button><button class="btn btn-danger" id="modalOk">Confirm</button></div>
   </div>
 </div>
-<script src="js/consent.js?v=2.5.9"></script>
-<script src="js/app.js?v=2.5.9"></script>
+<script src="js/consent.js?v=2.6.0"></script>
+<script src="js/app.js?v=2.6.0"></script>
 </body>
 </html>

@@ -83,6 +83,7 @@ app.use((req, res, next) => {
 // 2.6.0 the Premium payment form may carry a receipt picture (max 1.5 MB as base64): a larger body for that route only
 app.use("/api/subscription/payments", express.json({ limit: "2.5mb" }));
 app.use("/api/subscription/safepay/webhook", express.json({ limit: "64kb", verify: (req, res, buf) => { req.rawBody = Buffer.from(buf); } }));
+app.use("/api/auth/contact", express.json({ limit: "7mb" }));   // Contact Us: up to 3 screenshots (1.5 MB each)
 app.use(express.json());
 
 // General limit per visitor for the whole API (signaling polls several times a second, so it has its own higher limit).

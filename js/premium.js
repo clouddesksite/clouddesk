@@ -42,7 +42,7 @@
     if (o.resetHelp) {                                        // all Basic meetings used: a genuine problem can ask for a free reset
       const help = document.createElement("p");
       help.className = "small muted premium-reset-help";
-      help.innerHTML = 'Had a problem in one of your meetings? <a href="contact.html">Ask for a free reset</a>.';
+      help.innerHTML = 'Had a genuine problem in one of your meetings? <a href="contact.html">Ask for a free reset</a> with valid proof (meeting code, time and a screenshot).';
       box.querySelector(".premium-modal-actions").after(help);
     }
     const before = document.activeElement;
