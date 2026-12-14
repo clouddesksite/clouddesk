@@ -3,7 +3,7 @@
      me(force)         -> the signed-in account's plan from the SERVER (/api/subscription/me), cached for the page.
                           Only used to show or hide things: every Premium rule is checked again by the server.
      showUpgrade(opts) -> the "Unlock with CloudDesk Premium" dialog (Upgrade to Premium / Maybe Later).
-                          opts: { text, onLater } ; resolves "upgrade" | "later"
+                          opts: { text, onLater, resetHelp } ; resolves "upgrade" | "later"
    No plan is ever stored in the browser (no localStorage / sessionStorage). */
 (function () {
   "use strict";
@@ -39,6 +39,12 @@
       '<div class="row premium-modal-actions"><button type="button" class="btn btn-ghost" data-premium="later">Maybe Later</button>' +
       '<a class="btn btn-primary" data-premium="upgrade" href="subscription.html#pay">Upgrade to Premium</a></div></div>';
     box.querySelector(".premium-modal-text").textContent = o.text || DEFAULT_TEXT;
+    if (o.resetHelp) {                                        // all Basic meetings used: a genuine problem can ask for a free reset
+      const help = document.createElement("p");
+      help.className = "small muted premium-reset-help";
+      help.innerHTML = 'Had a problem in one of your meetings? <a href="contact.html">Ask for a free reset</a>.';
+      box.querySelector(".premium-modal-actions").after(help);
+    }
     const before = document.activeElement;
     let done;
     const promise = new Promise(res => { done = res; });
@@ -101,6 +107,13 @@
           : `Active · ${(m.meetings && m.meetings.used) || 0} of ${(m.meetings && m.meetings.limit) || 3} meetings used.`;
       if (m.pendingPayment) p.textContent += " A payment is waiting for verification.";
       head.append(h, p);
+      const used = (m.meetings && m.meetings.used) || 0, limit = (m.meetings && m.meetings.limit) || 3;
+      if (!premium && m.status !== "expired" && used >= limit) {   // all Basic meetings used
+        const help = document.createElement("p");
+        help.className = "small muted";
+        help.innerHTML = 'Had a problem in one of your meetings? <a href="contact.html">Ask for a free reset</a>.';
+        head.append(help);
+      }
       const acts = document.createElement("div");
       acts.className = "dash-plan-actions";
       const a = document.createElement("a");

@@ -108,7 +108,7 @@ let unreadChatCount = 0;
 // 2.6.0: the server refused because this Basic account has used its 3 meetings -> the Premium dialog
 function meetingQuotaUpsell(result) {
   if (!result || result.code !== "MEETING_QUOTA_REACHED" || !window.CloudDeskPremium) return false;
-  window.CloudDeskPremium.showUpgrade({ text: (result.message || "CloudDesk Basic includes 3 meetings per account.") + " Premium is $1/month." });
+  window.CloudDeskPremium.showUpgrade({ text: (result.message || "CloudDesk Basic includes 3 meetings per account.") + " Premium is $1/month.", resetHelp: true });
   return true;
 }
 
